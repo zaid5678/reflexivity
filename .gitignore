@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+.env
+.DS_Store
+
+# Local source data and generated artefacts are not part of the code repository.
+corpus/
+outputs/

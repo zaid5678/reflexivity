@@ -1,0 +1,13 @@
+# Project settings. Safe to commit: secrets are rejected here and must come from
+# the environment or .env (see .env.example).
+# Relative paths are resolved against the project root.
+# Any value can be overridden by an environment variable (shown in brackets).
+
+[paths]
+corpus_dir = "corpus"                           # [EI_CORPUS_DIR]
+database_path = "outputs/email_intelligence.db" # [EI_DATABASE_PATH]
+outputs_dir = "outputs"                         # [EI_OUTPUTS_DIR]
+
+[logging]
+level = "INFO"   # DEBUG, INFO, WARNING, ERROR, CRITICAL   [EI_LOG_LEVEL]
+format = "text"  # "text" for terminals, "json" for files   [EI_LOG_FORMAT]

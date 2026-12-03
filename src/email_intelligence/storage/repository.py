@@ -1,0 +1,514 @@
+"""Persistence operations for validated core records."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from collections.abc import Generator
+from contextlib import contextmanager
+from datetime import date, datetime
+from decimal import Decimal
+from enum import StrEnum
+from typing import Any
+
+from email_intelligence.models import (
+    Action,
+    Assertion,
+    Document,
+    Entity,
+    EntityAlias,
+    Evidence,
+    Message,
+    ModelCall,
+    ProcessingRun,
+    Relationship,
+)
+from email_intelligence.storage.database import transaction
+
+
+def _iso(value: date | datetime | None) -> str | None:
+    return value.isoformat() if value is not None else None
+
+
+def _enum_value(value: StrEnum | str) -> str:
+    return value.value if isinstance(value, StrEnum) else value
+
+
+def _json_text(value: dict[str, Any]) -> str:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
+@contextmanager
+def _atomic_write(connection: sqlite3.Connection) -> Generator[None, None, None]:
+    if not connection.in_transaction:
+        with transaction(connection):
+            yield
+        return
+
+    savepoint = "email_intelligence_repository_write"
+    connection.execute(f"SAVEPOINT {savepoint}")
+    try:
+        yield
+    except BaseException:
+        connection.execute(f"ROLLBACK TO SAVEPOINT {savepoint}")
+        connection.execute(f"RELEASE SAVEPOINT {savepoint}")
+        raise
+    else:
+        connection.execute(f"RELEASE SAVEPOINT {savepoint}")
+
+
+class Repository:
+    """Insert and retrieve domain records using a caller-owned SQLite connection."""
+
+    def __init__(self, connection: sqlite3.Connection) -> None:
+        self._connection = connection
+
+    def add_document(self, document: Document) -> None:
+        self._connection.execute(
+            """
+            INSERT INTO source_documents (
+                document_id, file_name, relative_path, mailbox_owner, folder_hint,
+                sha256, size_bytes, raw_text, ingested_at, metadata_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                document.document_id,
+                document.file_name,
+                document.relative_path,
+                document.mailbox_owner,
+                document.folder_hint,
+                document.sha256,
+                document.size_bytes,
+                document.raw_text,
+                document.ingested_at.isoformat(),
+                _json_text(document.metadata),
+            ),
+        )
+
+    def get_document(self, document_id: str) -> Document | None:
+        row = self._connection.execute(
+            """
+            SELECT document_id, file_name, relative_path, mailbox_owner, folder_hint,
+                   sha256, size_bytes, raw_text, ingested_at, metadata_json
+            FROM source_documents WHERE document_id = ?
+            """,
+            (document_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        return Document(
+            document_id=row["document_id"],
+            file_name=row["file_name"],
+            relative_path=row["relative_path"],
+            mailbox_owner=row["mailbox_owner"],
+            folder_hint=row["folder_hint"],
+            sha256=row["sha256"],
+            size_bytes=row["size_bytes"],
+            raw_text=row["raw_text"],
+            ingested_at=row["ingested_at"],
+            metadata=json.loads(row["metadata_json"]),
+        )
+
+    def add_message(self, message: Message) -> None:
+        with _atomic_write(self._connection):
+            self._connection.execute(
+                """
+                INSERT INTO messages (
+                    message_id, document_id, segment_id, sender, sender_entity_id,
+                    subject, sent_at, body, body_hash, thread_id, message_type,
+                    processing_status
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    message.message_id,
+                    message.document_id,
+                    message.segment_id,
+                    message.sender,
+                    message.sender_entity_id,
+                    message.subject,
+                    _iso(message.sent_at),
+                    message.body,
+                    message.body_hash,
+                    message.thread_id,
+                    message.message_type,
+                    _enum_value(message.processing_status),
+                ),
+            )
+            self._connection.executemany(
+                """
+                INSERT INTO message_recipients (message_id, position, recipient_text)
+                VALUES (?, ?, ?)
+                """,
+                [
+                    (message.message_id, position, recipient)
+                    for position, recipient in enumerate(message.recipients)
+                ],
+            )
+
+    def get_message(self, message_id: str) -> Message | None:
+        row = self._connection.execute(
+            "SELECT * FROM messages WHERE message_id = ?", (message_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        recipients = self._connection.execute(
+            """
+            SELECT recipient_text FROM message_recipients
+            WHERE message_id = ? ORDER BY position
+            """,
+            (message_id,),
+        )
+        return Message(
+            message_id=row["message_id"],
+            document_id=row["document_id"],
+            segment_id=row["segment_id"],
+            sender=row["sender"],
+            sender_entity_id=row["sender_entity_id"],
+            recipients=[recipient[0] for recipient in recipients],
+            subject=row["subject"],
+            sent_at=row["sent_at"],
+            body=row["body"],
+            body_hash=row["body_hash"],
+            thread_id=row["thread_id"],
+            message_type=row["message_type"],
+            processing_status=row["processing_status"],
+        )
+
+    def add_entity(self, entity: Entity) -> None:
+        with _atomic_write(self._connection):
+            self._connection.execute(
+                """
+                INSERT INTO entities (entity_id, entity_type, canonical_name, metadata_json)
+                VALUES (?, ?, ?, ?)
+                """,
+                (
+                    entity.entity_id,
+                    entity.entity_type,
+                    entity.canonical_name,
+                    _json_text(entity.metadata),
+                ),
+            )
+            for position, alias_text in enumerate(entity.aliases):
+                alias = EntityAlias(
+                    entity_id=entity.entity_id,
+                    alias_text=alias_text,
+                )
+                self._insert_entity_alias(alias, position)
+
+    def add_entity_alias(self, alias: EntityAlias) -> None:
+        with _atomic_write(self._connection):
+            row = self._connection.execute(
+                "SELECT coalesce(max(position), -1) + 1 FROM entity_aliases WHERE entity_id = ?",
+                (alias.entity_id,),
+            ).fetchone()
+            position = row[0]
+            self._insert_entity_alias(alias, position)
+
+    def _insert_entity_alias(self, alias: EntityAlias, position: int) -> None:
+        self._connection.execute(
+            """
+            INSERT INTO entity_aliases (
+                alias_id, entity_id, alias_text, normalized_alias, alias_type,
+                source_message_id, created_at, position
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                alias.alias_id,
+                alias.entity_id,
+                alias.alias_text,
+                alias.normalized_alias,
+                _enum_value(alias.alias_type),
+                alias.source_message_id,
+                alias.created_at.isoformat(),
+                position,
+            ),
+        )
+
+    def get_entity(self, entity_id: str) -> Entity | None:
+        row = self._connection.execute(
+            "SELECT * FROM entities WHERE entity_id = ?", (entity_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        aliases = self._connection.execute(
+            "SELECT alias_text FROM entity_aliases WHERE entity_id = ? ORDER BY position",
+            (entity_id,),
+        )
+        return Entity(
+            entity_id=row["entity_id"],
+            entity_type=row["entity_type"],
+            canonical_name=row["canonical_name"],
+            aliases=[alias[0] for alias in aliases],
+            metadata=json.loads(row["metadata_json"]),
+        )
+
+    def get_entity_alias(self, alias_id: str) -> EntityAlias | None:
+        row = self._connection.execute(
+            "SELECT * FROM entity_aliases WHERE alias_id = ?", (alias_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        return EntityAlias(
+            alias_id=row["alias_id"],
+            entity_id=row["entity_id"],
+            alias_text=row["alias_text"],
+            normalized_alias=row["normalized_alias"],
+            alias_type=row["alias_type"],
+            source_message_id=row["source_message_id"],
+            created_at=row["created_at"],
+        )
+
+    def add_assertion(self, assertion: Assertion) -> None:
+        self._connection.execute(
+            """
+            INSERT INTO assertions (
+                assertion_id, subject_entity_id, predicate, object_value,
+                object_entity_id, value_qualifier, polarity, certainty,
+                epistemic_status, temporal_status, valid_from, valid_to, asserted_at,
+                source_message_id, extraction_confidence, supersedes_assertion_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                assertion.assertion_id,
+                assertion.subject_entity_id,
+                assertion.predicate,
+                assertion.object_value,
+                assertion.object_entity_id,
+                _enum_value(assertion.value_qualifier),
+                int(assertion.polarity),
+                assertion.certainty,
+                _enum_value(assertion.epistemic_status),
+                _enum_value(assertion.temporal_status),
+                _iso(assertion.valid_from),
+                _iso(assertion.valid_to),
+                assertion.asserted_at.isoformat(),
+                assertion.source_message_id,
+                assertion.extraction_confidence,
+                assertion.supersedes_assertion_id,
+            ),
+        )
+
+    def get_assertion(self, assertion_id: str) -> Assertion | None:
+        row = self._connection.execute(
+            "SELECT * FROM assertions WHERE assertion_id = ?", (assertion_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        return Assertion(
+            assertion_id=row["assertion_id"],
+            subject_entity_id=row["subject_entity_id"],
+            predicate=row["predicate"],
+            object_value=row["object_value"],
+            object_entity_id=row["object_entity_id"],
+            value_qualifier=row["value_qualifier"],
+            polarity=bool(row["polarity"]),
+            certainty=row["certainty"],
+            epistemic_status=row["epistemic_status"],
+            temporal_status=row["temporal_status"],
+            valid_from=row["valid_from"],
+            valid_to=row["valid_to"],
+            asserted_at=row["asserted_at"],
+            source_message_id=row["source_message_id"],
+            extraction_confidence=row["extraction_confidence"],
+            supersedes_assertion_id=row["supersedes_assertion_id"],
+        )
+
+    def add_relationship(self, relationship: Relationship) -> None:
+        self._connection.execute(
+            """
+            INSERT INTO relationships (
+                relationship_id, assertion_id, subject_entity_id, predicate,
+                object_entity_id
+            ) VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                relationship.relationship_id,
+                relationship.assertion_id,
+                relationship.subject_entity_id,
+                relationship.predicate,
+                relationship.object_entity_id,
+            ),
+        )
+
+    def get_relationship(self, relationship_id: str) -> Relationship | None:
+        row = self._connection.execute(
+            "SELECT * FROM relationships WHERE relationship_id = ?", (relationship_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        return Relationship(
+            relationship_id=row["relationship_id"],
+            assertion_id=row["assertion_id"],
+            subject_entity_id=row["subject_entity_id"],
+            predicate=row["predicate"],
+            object_entity_id=row["object_entity_id"],
+        )
+
+    def add_evidence(self, evidence: Evidence) -> None:
+        self._connection.execute(
+            """
+            INSERT INTO evidence (
+                evidence_id, document_id, message_id, exact_quote, character_start,
+                character_end, assertion_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                evidence.evidence_id,
+                evidence.document_id,
+                evidence.message_id,
+                evidence.exact_quote,
+                evidence.character_start,
+                evidence.character_end,
+                evidence.assertion_id,
+            ),
+        )
+
+    def get_evidence(self, evidence_id: str) -> Evidence | None:
+        row = self._connection.execute(
+            "SELECT * FROM evidence WHERE evidence_id = ?", (evidence_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        return Evidence(
+            evidence_id=row["evidence_id"],
+            document_id=row["document_id"],
+            message_id=row["message_id"],
+            exact_quote=row["exact_quote"],
+            character_start=row["character_start"],
+            character_end=row["character_end"],
+            assertion_id=row["assertion_id"],
+        )
+
+    def add_action(self, action: Action) -> None:
+        self._connection.execute(
+            """
+            INSERT INTO actions (
+                action_id, description, responsible_entity_id, responsibility_type,
+                status, deadline, deadline_status, completed_at, source_message_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                action.action_id,
+                action.description,
+                action.responsible_entity_id,
+                _enum_value(action.responsibility_type),
+                _enum_value(action.status),
+                _iso(action.deadline),
+                _enum_value(action.deadline_status),
+                _iso(action.completed_at),
+                action.source_message_id,
+            ),
+        )
+
+    def get_action(self, action_id: str) -> Action | None:
+        row = self._connection.execute(
+            "SELECT * FROM actions WHERE action_id = ?", (action_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        return Action(
+            action_id=row["action_id"],
+            description=row["description"],
+            responsible_entity_id=row["responsible_entity_id"],
+            responsibility_type=row["responsibility_type"],
+            status=row["status"],
+            deadline=row["deadline"],
+            deadline_status=row["deadline_status"],
+            completed_at=row["completed_at"],
+            source_message_id=row["source_message_id"],
+        )
+
+    def add_processing_run(self, run: ProcessingRun) -> None:
+        self._connection.execute(
+            """
+            INSERT INTO processing_runs (
+                processing_run_id, stage, status, started_at, completed_at,
+                parameters_json, error_message
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                run.processing_run_id,
+                run.stage,
+                _enum_value(run.status),
+                run.started_at.isoformat(),
+                _iso(run.completed_at),
+                _json_text(run.parameters),
+                run.error_message,
+            ),
+        )
+
+    def update_processing_run(self, run: ProcessingRun) -> None:
+        cursor = self._connection.execute(
+            """
+            UPDATE processing_runs
+            SET stage = ?, status = ?, started_at = ?, completed_at = ?,
+                parameters_json = ?, error_message = ?
+            WHERE processing_run_id = ?
+            """,
+            (
+                run.stage,
+                _enum_value(run.status),
+                run.started_at.isoformat(),
+                _iso(run.completed_at),
+                _json_text(run.parameters),
+                run.error_message,
+                run.processing_run_id,
+            ),
+        )
+        if cursor.rowcount != 1:
+            raise KeyError(f"Processing run {run.processing_run_id!r} does not exist")
+
+    def get_processing_run(self, processing_run_id: str) -> ProcessingRun | None:
+        row = self._connection.execute(
+            "SELECT * FROM processing_runs WHERE processing_run_id = ?",
+            (processing_run_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        return ProcessingRun(
+            processing_run_id=row["processing_run_id"],
+            stage=row["stage"],
+            status=row["status"],
+            started_at=row["started_at"],
+            completed_at=row["completed_at"],
+            parameters=json.loads(row["parameters_json"]),
+            error_message=row["error_message"],
+        )
+
+    def add_model_call(self, call: ModelCall) -> None:
+        self._connection.execute(
+            """
+            INSERT INTO model_calls (
+                call_id, purpose, model, input_tokens, output_tokens, estimated_cost,
+                processing_run_id, timestamp
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                call.call_id,
+                call.purpose,
+                call.model,
+                call.input_tokens,
+                call.output_tokens,
+                str(call.estimated_cost) if call.estimated_cost is not None else None,
+                call.processing_run_id,
+                call.timestamp.isoformat(),
+            ),
+        )
+
+    def get_model_call(self, call_id: str) -> ModelCall | None:
+        row = self._connection.execute(
+            "SELECT * FROM model_calls WHERE call_id = ?", (call_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        cost = Decimal(row["estimated_cost"]) if row["estimated_cost"] is not None else None
+        return ModelCall(
+            call_id=row["call_id"],
+            purpose=row["purpose"],
+            model=row["model"],
+            input_tokens=row["input_tokens"],
+            output_tokens=row["output_tokens"],
+            estimated_cost=cost,
+            processing_run_id=row["processing_run_id"],
+            timestamp=row["timestamp"],
+        )

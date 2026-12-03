@@ -1,0 +1,48 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from email_intelligence.cli import EXIT_CONFIG, EXIT_ERROR, EXIT_OK, main
+
+
+def test_init_db_creates_database_then_reports_up_to_date(
+    project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("EI_PROJECT_ROOT", str(project))
+    assert main(["init-db"]) == EXIT_OK
+    out = capsys.readouterr().out
+    assert "Migrations applied now: 0001_initial" in out
+    assert (project / "outputs" / "email_intelligence.db").is_file()
+
+    assert main(["init-db"]) == EXIT_OK
+    assert "already up to date" in capsys.readouterr().out
+
+
+def test_init_db_respects_database_flag(
+    project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("EI_PROJECT_ROOT", str(project))
+    target = tmp_path / "elsewhere.db"
+    assert main(["init-db", "--database", str(target)]) == EXIT_OK
+    assert target.is_file()
+
+
+def test_config_error_is_one_line_with_exit_code_2(
+    project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("EI_PROJECT_ROOT", str(project))
+    monkeypatch.setenv("EI_LOG_LEVEL", "LOUD")
+    assert main(["init-db"]) == EXIT_CONFIG
+    err = capsys.readouterr().err
+    assert err.startswith("Configuration error: Invalid log level 'LOUD'")
+    assert "Traceback" not in err
+
+
+def test_database_error_is_reported_without_traceback(
+    project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("EI_PROJECT_ROOT", str(project))
+    assert main(["init-db", "--database", str(project)]) == EXIT_ERROR
+    assert capsys.readouterr().err.startswith("Error: Database path")
