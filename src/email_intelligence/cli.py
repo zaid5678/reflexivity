@@ -13,7 +13,9 @@ from email_intelligence import __version__
 from email_intelligence.core.config import Settings, load_settings
 from email_intelligence.core.errors import ConfigError, EmailIntelligenceError
 from email_intelligence.core.logging_config import configure_logging
+from email_intelligence.ingestion.pipeline import ingest_and_parse, report_json
 from email_intelligence.storage.database import initialise_database, list_tables, open_database
+from email_intelligence.storage.repository import Repository
 
 EXIT_OK = 0
 EXIT_ERROR = 1
@@ -34,7 +36,45 @@ def _cmd_init_db(settings: Settings, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-COMMANDS: dict[str, Command] = {"init-db": _cmd_init_db}
+def _cmd_parse_corpus(settings: Settings, args: argparse.Namespace) -> int:
+    corpus_dir: Path = args.corpus.expanduser().resolve() if args.corpus else settings.corpus_dir
+    if not corpus_dir.is_dir():
+        raise ConfigError(f"Corpus directory not found: {corpus_dir}")
+    database_path: Path = (
+        args.database.expanduser().resolve() if args.database else settings.database_path
+    )
+    report_path: Path = (
+        args.report.expanduser().resolve()
+        if args.report
+        else settings.outputs_dir / "parsing_report.json"
+    )
+    with open_database(database_path) as connection:
+        initialise_database(connection)
+        report = ingest_and_parse(corpus_dir, Repository(connection))
+
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(report_json(report) + "\n", encoding="utf-8")
+    print(f"Documents discovered: {report.documents_discovered}")
+    print(f"Documents parsed: {report.successfully_parsed_documents}")
+    print(f"Messages discovered: {report.messages_discovered}")
+    print(f"Missing headers: {sum(report.missing_headers.values())}")
+    print(f"Malformed dates: {len(report.malformed_dates)}")
+    print(f"Dates detected in message content: {len(report.content_dates)}")
+    print(f"Attachment references: {len(report.attachment_references)}")
+    print(f"Parsing failures: {len(report.parsing_failures)}")
+    print(f"Report: {report_path}")
+    for example in report.examples:
+        print(
+            f"Example {example.message_id} [{example.document_id}, {example.source_path}]: "
+            f"{example.sender or '(missing sender)'} - {example.subject or '(no subject)'}"
+        )
+    return EXIT_OK
+
+
+COMMANDS: dict[str, Command] = {
+    "init-db": _cmd_init_db,
+    "parse": _cmd_parse_corpus,
+}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -47,6 +87,13 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="Database file to use instead of [paths] database_path / EI_DATABASE_PATH.",
     )
+    parse = sub.add_parser(
+        "parse",
+        help="Ingest the configured corpus, parse messages, and write a parsing report.",
+    )
+    parse.add_argument("--corpus", type=Path, help="Corpus directory to parse.")
+    parse.add_argument("--database", type=Path, help="SQLite database file.")
+    parse.add_argument("--report", type=Path, help="Parsing report JSON output path.")
     return parser
 
 

@@ -33,6 +33,24 @@ def test_stable_ids_and_message_hash_are_generated() -> None:
     assert first.body_hash == hashlib.sha256(b"body").hexdigest()
 
 
+def test_document_validates_digest_and_utf8_byte_count() -> None:
+    text = "café"
+    raw_bytes = text.encode("utf-8")
+    values = {
+        "file_name": "mail",
+        "relative_path": "mail",
+        "sha256": hashlib.sha256(raw_bytes).hexdigest(),
+        "size_bytes": len(raw_bytes),
+        "raw_text": text,
+    }
+
+    assert Document(**values).size_bytes == 5
+    with pytest.raises(ValidationError, match="sha256 must match raw_text"):
+        Document(**{**values, "sha256": "0" * 64})
+    with pytest.raises(ValidationError, match="size_bytes must match raw_text"):
+        Document(**{**values, "size_bytes": 4})
+
+
 def test_message_rejects_a_hash_for_different_body() -> None:
     with pytest.raises(ValidationError, match="SHA-256 digest"):
         Message(document_id="document-1", body="body", body_hash="0" * 64)
@@ -163,10 +181,11 @@ def test_alias_normalization_and_action_suggestion_are_explicit() -> None:
         deadline_status=DeadlineStatus.PROPOSED,
         source_message_id="message-1",
     )
+    empty_digest = hashlib.sha256(b"").hexdigest()
     document = Document(
         file_name="mail",
         relative_path="mail",
-        sha256="a" * 64,
+        sha256=empty_digest,
         size_bytes=0,
         raw_text="",
     )

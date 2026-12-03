@@ -12,7 +12,7 @@ from email_intelligence.models.common import (
     TemporalStatus,
     ValueQualifier,
 )
-from email_intelligence.models.documents import Document, Message
+from email_intelligence.models.documents import Document, Message, MessageAddress
 from email_intelligence.models.entities import Entity, EntityAlias
 from email_intelligence.models.operations import Action, ModelCall, ProcessingRun
 
@@ -28,6 +28,7 @@ __all__ = [
     "EpistemicStatus",
     "Evidence",
     "Message",
+    "MessageAddress",
     "MessageProcessingStatus",
     "ModelCall",
     "ProcessingRun",

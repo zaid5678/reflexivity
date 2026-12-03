@@ -14,12 +14,14 @@ The supplied corpus contains 246 extensionless ASCII files (306,309 bytes total;
 byte. Filenames generally encode a mailbox-owner hint, an `inbox` label, and an
 item number, with some formatting variations and occasional folder hints.
 
-The files are not single RFC 822 messages: they contain 877 message-like segments,
-usually newest first, separated by 630 29-dash lines and one 41-dash line. Segment
-counts range from 3 to 8 per file. Headers mix export-style `FROM`/`TO`/`SUBJECT`,
-Outlook-like `Sent`, embedded SMTP headers, and informal quoted-message text. A
-simple header-pattern scan found no recognizable date field in 230 files; dates
-must therefore remain optional and retain their source when found.
+The files are not single RFC 822 messages. A naive split count yields 877 pieces
+because it includes empty chunks after separators; the parser extracts 631 non-empty
+top-level messages (2-7 per document). The source has 630 29-dash separators and one
+41-dash separator. Shorter all-dash lines also occur in signatures and are not message
+boundaries. Headers mix export-style `FROM`/`TO`/`SUBJECT`, Outlook-like `Sent`,
+embedded SMTP headers, and informal quoted-message text. Dates are sparse: four
+messages have a parseable date header, while 45 date-like values were found in message
+bodies and kept separate from sent dates.
 
 Important observed edge cases:
 
@@ -51,8 +53,8 @@ evaluation measures the stages against reviewed fixtures
 | `core` | Settings, environment loading, logging, and expected-error types. |
 | `models` | Pydantic validation and stable IDs for the core domain records. |
 | `storage` | SQLite connections, transactions, ordered migrations, and typed repository operations. |
-| `ingestion` | Discover files; retain raw text, path, size, hash, and filename hints. |
-| `parsing` | Split segments; parse irregular headers, dates, and attachment references with offsets. |
+| `ingestion` | Discover UTF-8 files; retain raw text, path, size, hash, and filename hints. |
+| `parsing` | Split dash-delimited messages; parse irregular headers, dates, addresses, and attachment references with offsets. |
 | `evidence` | Verify and render document character spans. |
 | `deduplication` | Group exact/near-duplicate candidates without discarding source messages. |
 | `entities` | Resolve names and addresses while retaining alias evidence and ambiguity. |
@@ -64,7 +66,38 @@ evaluation measures the stages against reviewed fixtures
 Stages write their own derived records and do not rewrite earlier evidence. The
 initial SQLite migration stores raw source documents and message-segment spans.
 Migration `0002_core_data_model` adds the validated core records without discarding
-the initial schema or copying its raw document text.
+the initial schema or copying its raw document text. Migration `0003_parsed_message_headers`
+adds original RFC message IDs and raw dates to messages and stores normalized address
+details as role-specific rows.
+
+## Ingestion and parsing
+
+- `ei parse` recursively discovers non-hidden files in deterministic order. The
+  supplied extensionless corpus is UTF-8 and is read without rewriting its raw text.
+  Invalid UTF-8 and unreadable files become per-file ingestion failures.
+- A document ID is UUID5 over its corpus-relative path and SHA-256 digest; a message
+  ID is UUID5 over that document ID, segment position, and segment content. Repeated
+  imports therefore reuse IDs, while changed source bytes get a new document ID.
+- Lines containing at least 20 dashes delimit messages. Each source span is retained in
+  `message_segments`, and parsing offsets refer to Python Unicode character indices in
+  `source_documents.raw_text`; the source document remains the audit source.
+- Header parsing accepts export-style `FROM`/`TO`/`SUBJECT`, folded RFC-style headers,
+  Outlook `Sent`, and technical date/message-ID fields that follow a blank line before
+  MIME metadata. Missing or malformed values stay missing and are reported rather than
+  guessed. Date-like strings in message bodies are emitted separately and never used as
+  the message's sent date.
+- Embedded forwarded header text remains in the containing message body unless it is
+  separated by a corpus message delimiter; this avoids manufacturing standalone
+  messages from quoted `From:` lines.
+- Address fields retain the observed text. `message_addresses` stores sender/To/Cc/Bcc
+  roles, original values, display names, and lowercase normalized addresses when a
+  syntactically recognizable email address exists. Recipients are not action owners.
+- Attachment detection records filename references and generic attachment mentions
+  with source offsets only. It never asserts that an attachment's bytes or contents
+  were present.
+- The JSON parsing report is written to `outputs/parsing_report.json` by default. It
+  includes document/message counts, missing-header counts, malformed and body dates,
+  attachment references, failures, and sample messages with document references.
 
 ## Core data model decisions
 
@@ -73,8 +106,9 @@ the initial schema or copying its raw document text.
   integer key, while `document_id` is the stable public ID. Migration 0002 backfills
   IDs for any existing source rows.
 - `Document` maps to `source_documents`, keeping the original raw text, digest, byte
-  count, filename hints, ingestion timestamp, and JSON metadata in one place. Database
-  triggers prevent changing its identity or source content, or deleting it.
+  count, filename hints, ingestion timestamp, and JSON metadata in one place. Pydantic
+  verifies that the SHA-256 digest and byte count match the stored text's UTF-8 encoding.
+  Database triggers prevent changing its identity or source content, or deleting it.
 - `Message` stores parsed fields and a body digest; recipients are ordered rows in
   `message_recipients`, not JSON. `segment_id` links a parsed message to its original
   message segment when one exists. Sender text and optional entity resolution remain
@@ -121,10 +155,9 @@ handed to `email.message` as though it were one well-formed RFC message.
 `python-dotenv` is the only runtime dependency, for `.env` loading; no LLM,
 fuzzy-matching, or date-parsing dependency is needed for this foundation.
 
-The main risks for later stages are preserving offsets through normalization;
-distinguishing quoted/forwarded history from the outer message; parsing wrapped,
-partial, and inconsistent headers; decoding body text without changing evidence;
-representing missing or ambiguous dates;
+The main risks for later stages are distinguishing quoted/forwarded history from the
+outer message; parsing wrapped, partial, and inconsistent headers; decoding body text
+without changing evidence; representing missing or ambiguous dates;
 resolving aliases without merging distinct people; identifying duplicate content
 with changed headers; and treating attachment names as references rather than
 available attachment contents.

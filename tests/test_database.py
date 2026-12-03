@@ -26,7 +26,11 @@ def test_connect_creates_parent_dir_and_sets_pragmas(tmp_path: Path) -> None:
 
 def test_initialise_creates_schema_and_is_idempotent(tmp_path: Path) -> None:
     with open_database(tmp_path / "t.db") as conn:
-        assert initialise_database(conn) == ["0001_initial", "0002_core_data_model"]
+        assert initialise_database(conn) == [
+            "0001_initial",
+            "0002_core_data_model",
+            "0003_parsed_message_headers",
+        ]
         assert initialise_database(conn) == []
         assert list_tables(conn) == [
             "actions",
@@ -34,6 +38,7 @@ def test_initialise_creates_schema_and_is_idempotent(tmp_path: Path) -> None:
             "entities",
             "entity_aliases",
             "evidence",
+            "message_addresses",
             "message_recipients",
             "message_segments",
             "messages",
@@ -69,7 +74,11 @@ def test_failed_migration_rolls_back_completely(tmp_path: Path) -> None:
             initialise_database(conn, [*load_migrations(), bad])
         assert "half_done" not in list_tables(conn)
         versions = [r[0] for r in conn.execute("SELECT version FROM schema_migrations")]
-        assert versions == ["0001_initial", "0002_core_data_model"]
+        assert versions == [
+            "0001_initial",
+            "0002_core_data_model",
+            "0003_parsed_message_headers",
+        ]
         assert not conn.in_transaction
 
 

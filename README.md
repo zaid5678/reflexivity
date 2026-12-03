@@ -3,9 +3,10 @@
 An evidence-first email intelligence engine. It turns a corpus of raw email files into a
 knowledge graph in which every fact links back to the exact source text it came from.
 
-Current status: **core data model**: configuration, logging, validated Pydantic records,
-and relational SQLite persistence are in place. Ingestion, parsing, extraction and
-querying are not implemented. See [ARCHITECTURE.md](ARCHITECTURE.md) for schema decisions.
+Current status: **ingestion and parsing**: source-preserving document loading,
+multi-message parsing, normalized headers, and relational SQLite persistence are
+implemented. Extraction and querying are not implemented. See
+[ARCHITECTURE.md](ARCHITECTURE.md) for schema and parsing decisions.
 
 ## Requirements
 
@@ -30,6 +31,8 @@ Without uv: `python3 -m venv .venv && source .venv/bin/activate && pip install -
 |---|---|
 | `uv run ei init-db` | Create the database, or apply any new migrations. Safe to re-run. |
 | `uv run ei init-db --database /path/x.db` | Same, for a different database file. |
+| `uv run ei parse` | Ingest and parse the configured corpus; write `outputs/parsing_report.json`. |
+| `uv run ei parse --corpus /path/to/corpus --report /path/report.json` | Override the corpus or report path. |
 | `uv run python scripts/init_db.py` | Same as `ei init-db`. |
 | `uv run pytest` | Run the tests. |
 | `uv run ruff check . && uv run mypy` | Lint and type-check. |

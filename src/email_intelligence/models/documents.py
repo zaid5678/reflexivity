@@ -7,7 +7,7 @@ import re
 from datetime import datetime
 from typing import Any
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 
 from email_intelligence.models.common import (
     JsonMetadataModel,
@@ -16,6 +16,27 @@ from email_intelligence.models.common import (
     new_stable_id,
     utc_now,
 )
+
+
+class MessageAddress(JsonMetadataModel):
+    field: str = Field(pattern=r"^(sender|to|cc|bcc)$")
+    original_value: str = Field(min_length=1)
+    normalized_email: str | None = None
+    display_name: str | None = None
+
+    @field_validator("original_value")
+    @classmethod
+    def original_value_must_not_be_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("original_value must not be blank")
+        return value
+
+    @field_validator("normalized_email")
+    @classmethod
+    def normalized_email_must_be_lowercase(cls, value: str | None) -> str | None:
+        if value is not None and (not value or value != value.strip().casefold()):
+            raise ValueError("normalized_email must be a normalized email address")
+        return value
 
 
 class Document(JsonMetadataModel):
@@ -37,6 +58,15 @@ class Document(JsonMetadataModel):
             raise ValueError("file_name and relative_path must not be blank")
         return value
 
+    @model_validator(mode="after")
+    def validate_content_integrity(self) -> Document:
+        raw_bytes = self.raw_text.encode("utf-8")
+        if hashlib.sha256(raw_bytes).hexdigest() != self.sha256:
+            raise ValueError("sha256 must match raw_text encoded as UTF-8")
+        if len(raw_bytes) != self.size_bytes:
+            raise ValueError("size_bytes must match raw_text encoded as UTF-8")
+        return self
+
 
 class Message(JsonMetadataModel):
     message_id: StableId = Field(default_factory=new_stable_id)
@@ -45,9 +75,14 @@ class Message(JsonMetadataModel):
     sender: str | None = None
     sender_entity_id: StableId | None = None
     recipients: list[str] = Field(default_factory=list)
+    cc: list[str] = Field(default_factory=list)
+    bcc: list[str] = Field(default_factory=list)
     subject: str | None = None
     sent_at: datetime | None = None
+    date_raw: str | None = None
+    rfc_message_id: str | None = None
     body: str
+    addresses: list[MessageAddress] = Field(default_factory=list)
     body_hash: str = Field(default="", validate_default=True)
     thread_id: StableId | None = None
     message_type: str = Field(default="email", min_length=1)

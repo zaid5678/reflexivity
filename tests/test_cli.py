@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -46,3 +47,37 @@ def test_database_error_is_reported_without_traceback(
     monkeypatch.setenv("EI_PROJECT_ROOT", str(project))
     assert main(["init-db", "--database", str(project)]) == EXIT_ERROR
     assert capsys.readouterr().err.startswith("Error: Database path")
+
+
+def test_parse_command_persists_and_writes_report(
+    project: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("EI_PROJECT_ROOT", str(project))
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    (corpus / "example_inbox_1").write_text(
+        "From: sender@example.test\nTo: receiver@example.test\nSubject: Example\n\nBody\n",
+        encoding="utf-8",
+    )
+    database = tmp_path / "parsed.db"
+    report_path = tmp_path / "report.json"
+
+    assert main(
+        [
+            "parse",
+            "--corpus",
+            str(corpus),
+            "--database",
+            str(database),
+            "--report",
+            str(report_path),
+        ]
+    ) == EXIT_OK
+    assert "Messages discovered: 1" in capsys.readouterr().out
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert report["documents_discovered"] == 1
+    assert report["messages_discovered"] == 1
+    assert report["examples"][0]["source_path"] == "example_inbox_1"

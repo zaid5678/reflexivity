@@ -19,6 +19,7 @@ from email_intelligence.models import (
     EntityAlias,
     Evidence,
     Message,
+    MessageAddress,
     ModelCall,
     ProcessingRun,
     Relationship,
@@ -115,9 +116,9 @@ class Repository:
                 """
                 INSERT INTO messages (
                     message_id, document_id, segment_id, sender, sender_entity_id,
-                    subject, sent_at, body, body_hash, thread_id, message_type,
-                    processing_status
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    subject, sent_at, date_raw, rfc_message_id, body, body_hash,
+                    thread_id, message_type, processing_status
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     message.message_id,
@@ -127,6 +128,8 @@ class Repository:
                     message.sender_entity_id,
                     message.subject,
                     _iso(message.sent_at),
+                    message.date_raw,
+                    message.rfc_message_id,
                     message.body,
                     message.body_hash,
                     message.thread_id,
@@ -144,6 +147,129 @@ class Repository:
                     for position, recipient in enumerate(message.recipients)
                 ],
             )
+            self._write_message_addresses(message)
+
+    def _write_message_addresses(self, message: Message) -> None:
+        addresses = list(message.addresses)
+        for field, values in (("cc", message.cc), ("bcc", message.bcc)):
+            if not any(address.field == field for address in addresses):
+                addresses.extend(
+                    MessageAddress(field=field, original_value=value)
+                    for value in values
+                    if value.strip()
+                )
+        addresses_by_field: dict[str, int] = {}
+        for address in addresses:
+            position = addresses_by_field.get(address.field, 0)
+            self._connection.execute(
+                """
+                INSERT INTO message_addresses (
+                    message_id, field, position, original_value,
+                    normalized_email, display_name
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    message.message_id,
+                    address.field,
+                    position,
+                    address.original_value,
+                    address.normalized_email,
+                    address.display_name,
+                ),
+            )
+            addresses_by_field[address.field] = position + 1
+
+    def update_parsed_message(self, message: Message) -> None:
+        """Refresh parser-derived fields without changing entity resolution or status."""
+        with _atomic_write(self._connection):
+            cursor = self._connection.execute(
+                """
+                UPDATE messages
+                SET sender = ?, subject = ?, sent_at = ?, date_raw = ?,
+                    rfc_message_id = ?, body = ?, body_hash = ?, message_type = ?
+                WHERE message_id = ?
+                """,
+                (
+                    message.sender,
+                    message.subject,
+                    _iso(message.sent_at),
+                    message.date_raw,
+                    message.rfc_message_id,
+                    message.body,
+                    message.body_hash,
+                    message.message_type,
+                    message.message_id,
+                ),
+            )
+            if cursor.rowcount != 1:
+                raise KeyError(f"Message {message.message_id!r} does not exist")
+            self._connection.execute(
+                "DELETE FROM message_recipients WHERE message_id = ?", (message.message_id,)
+            )
+            self._connection.executemany(
+                """
+                INSERT INTO message_recipients (message_id, position, recipient_text)
+                VALUES (?, ?, ?)
+                """,
+                [
+                    (message.message_id, position, recipient)
+                    for position, recipient in enumerate(message.recipients)
+                ],
+            )
+            self._connection.execute(
+                "DELETE FROM message_addresses WHERE message_id = ?", (message.message_id,)
+            )
+            self._write_message_addresses(message)
+
+    def add_message_segment(
+        self,
+        message: Message,
+        *,
+        position: int,
+        character_start: int,
+        character_end: int,
+        raw_text: str,
+    ) -> None:
+        """Persist a source span and its parsed message as one atomic operation."""
+        with _atomic_write(self._connection):
+            document = self._connection.execute(
+                "SELECT id, raw_text FROM source_documents WHERE document_id = ?",
+                (message.document_id,),
+            ).fetchone()
+            if document is None:
+                raise KeyError(f"Document {message.document_id!r} does not exist")
+            if (
+                character_start < 0
+                or character_end <= character_start
+                or document["raw_text"][character_start:character_end] != raw_text
+            ):
+                raise ValueError("message segment must match its source document span")
+            segment = self._connection.execute(
+                """
+                SELECT id, char_start, char_end, raw_text FROM message_segments
+                WHERE document_id = ? AND position = ?
+                """,
+                (document["id"], position),
+            ).fetchone()
+            if segment is None:
+                cursor = self._connection.execute(
+                    """
+                    INSERT INTO message_segments (
+                        document_id, position, char_start, char_end, raw_text
+                    ) VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (document["id"], position, character_start, character_end, raw_text),
+                )
+                segment_id = cursor.lastrowid
+            else:
+                if (
+                    segment["char_start"] != character_start
+                    or segment["char_end"] != character_end
+                    or segment["raw_text"] != raw_text
+                ):
+                    raise ValueError("stored message segment does not match parsed source span")
+                segment_id = segment["id"]
+            self.add_message(message.model_copy(update={"segment_id": segment_id}))
 
     def get_message(self, message_id: str) -> Message | None:
         row = self._connection.execute(
@@ -158,6 +284,30 @@ class Repository:
             """,
             (message_id,),
         )
+        cc = self._connection.execute(
+            """
+            SELECT original_value FROM message_addresses
+            WHERE message_id = ? AND field = 'cc' ORDER BY position
+            """,
+            (message_id,),
+        )
+        bcc = self._connection.execute(
+            """
+            SELECT original_value FROM message_addresses
+            WHERE message_id = ? AND field = 'bcc' ORDER BY position
+            """,
+            (message_id,),
+        )
+        addresses = self._connection.execute(
+            """
+            SELECT field, original_value, normalized_email, display_name
+            FROM message_addresses WHERE message_id = ?
+            ORDER BY CASE field
+                WHEN 'sender' THEN 0 WHEN 'to' THEN 1 WHEN 'cc' THEN 2 ELSE 3
+            END, position
+            """,
+            (message_id,),
+        )
         return Message(
             message_id=row["message_id"],
             document_id=row["document_id"],
@@ -165,9 +315,22 @@ class Repository:
             sender=row["sender"],
             sender_entity_id=row["sender_entity_id"],
             recipients=[recipient[0] for recipient in recipients],
+            cc=[recipient[0] for recipient in cc],
+            bcc=[recipient[0] for recipient in bcc],
             subject=row["subject"],
             sent_at=row["sent_at"],
+            date_raw=row["date_raw"],
+            rfc_message_id=row["rfc_message_id"],
             body=row["body"],
+            addresses=[
+                MessageAddress(
+                    field=address["field"],
+                    original_value=address["original_value"],
+                    normalized_email=address["normalized_email"],
+                    display_name=address["display_name"],
+                )
+                for address in addresses
+            ],
             body_hash=row["body_hash"],
             thread_id=row["thread_id"],
             message_type=row["message_type"],

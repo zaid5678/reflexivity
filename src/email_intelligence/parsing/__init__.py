@@ -1,11 +1,26 @@
-"""Parsing: split each source document into message segments and parse their headers.
+"""Split source documents and extract normalized, source-linked email fields."""
 
-Owns: dash-only segment separators (29 or 41 dashes in the supplied corpus),
-export-style FROM/TO/SUBJECT headers, Outlook and Lotus Notes variants, RFC 822,
-wrapped recipient lists, quoted-printable repair, loose dates, and attachment
-references. Every parsed field keeps character offsets.
-Must not: decide who a person is (see entities) or whether two messages are the same
-(see deduplication).
+from email_intelligence.parsing.models import (
+    AttachmentReference,
+    DetectedDate,
+    DocumentParseResult,
+    MessageExample,
+    ParsedAddress,
+    ParsedMessage,
+    ParseFailure,
+    ParsingReport,
+)
+from email_intelligence.parsing.parser import parse_date, parse_document
 
-Not implemented yet.
-"""
+__all__ = [
+    "AttachmentReference",
+    "DetectedDate",
+    "DocumentParseResult",
+    "MessageExample",
+    "ParseFailure",
+    "ParsedAddress",
+    "ParsedMessage",
+    "ParsingReport",
+    "parse_date",
+    "parse_document",
+]
