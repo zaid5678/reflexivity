@@ -12,6 +12,7 @@ from pydantic import Field, field_validator, model_validator
 from email_intelligence.models.common import (
     JsonMetadataModel,
     MessageProcessingStatus,
+    SegmentationConfidence,
     StableId,
     new_stable_id,
     utc_now,
@@ -83,6 +84,10 @@ class Message(JsonMetadataModel):
     rfc_message_id: str | None = None
     body: str
     addresses: list[MessageAddress] = Field(default_factory=list)
+    authored_body: str | None = None
+    quoted_body: str | None = None
+    is_quoted: bool = False
+    segmentation_confidence: SegmentationConfidence = SegmentationConfidence.HIGH
     body_hash: str = Field(default="", validate_default=True)
     thread_id: StableId | None = None
     message_type: str = Field(default="email", min_length=1)
@@ -105,6 +110,15 @@ class Message(JsonMetadataModel):
         if not value.strip():
             raise ValueError("message_type must not be blank")
         return value
+
+    @model_validator(mode="after")
+    def validate_authored_and_quoted_bodies(self) -> Message:
+        if self.quoted_body is not None and (
+            self.authored_body is None
+            or self.authored_body + self.quoted_body != self.body
+        ):
+            raise ValueError("authored_body and quoted_body must preserve the complete body")
+        return self
 
     @field_validator("body_hash")
     @classmethod

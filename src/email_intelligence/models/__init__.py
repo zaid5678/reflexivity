@@ -7,13 +7,16 @@ from email_intelligence.models.common import (
     DeadlineStatus,
     EpistemicStatus,
     MessageProcessingStatus,
+    MessageRelationshipType,
     ProcessingRunStatus,
     ResponsibilityType,
+    SegmentationConfidence,
     TemporalStatus,
     ValueQualifier,
 )
 from email_intelligence.models.documents import Document, Message, MessageAddress
 from email_intelligence.models.entities import Entity, EntityAlias
+from email_intelligence.models.message_relationships import MessageRelationship
 from email_intelligence.models.operations import Action, ModelCall, ProcessingRun
 
 __all__ = [
@@ -30,11 +33,14 @@ __all__ = [
     "Message",
     "MessageAddress",
     "MessageProcessingStatus",
+    "MessageRelationship",
+    "MessageRelationshipType",
     "ModelCall",
     "ProcessingRun",
     "ProcessingRunStatus",
     "Relationship",
     "ResponsibilityType",
+    "SegmentationConfidence",
     "TemporalStatus",
     "ValueQualifier",
 ]

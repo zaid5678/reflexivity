@@ -57,6 +57,10 @@ def _cmd_parse_corpus(settings: Settings, args: argparse.Namespace) -> int:
     print(f"Documents discovered: {report.documents_discovered}")
     print(f"Documents parsed: {report.successfully_parsed_documents}")
     print(f"Messages discovered: {report.messages_discovered}")
+    print(f"Documents with multiple messages: {report.documents_with_multiple_messages}")
+    print(f"Quoted messages extracted: {report.quoted_messages_extracted}")
+    print(f"Low-confidence messages to review: {report.low_confidence_messages}")
+    print(f"Message relationships: {report.relationship_counts}")
     print(f"Missing headers: {sum(report.missing_headers.values())}")
     print(f"Malformed dates: {len(report.malformed_dates)}")
     print(f"Dates detected in message content: {len(report.content_dates)}")
@@ -65,7 +69,18 @@ def _cmd_parse_corpus(settings: Settings, args: argparse.Namespace) -> int:
     print(f"Report: {report_path}")
     for example in report.examples:
         print(
-            f"Example {example.message_id} [{example.document_id}, {example.source_path}]: "
+            f"Example {example.message_id} "
+            f"[{example.document_id}, {example.source_path}, "
+            f"{example.character_start}:{example.character_end}, "
+            f"{example.segmentation_confidence.value}]: "
+            f"{example.sender or '(missing sender)'} - {example.subject or '(no subject)'}"
+        )
+    for example in report.quoted_examples:
+        print(
+            f"Quoted message {example.message_id} "
+            f"[{example.document_id}, {example.source_path}, "
+            f"{example.character_start}:{example.character_end}, "
+            f"{example.segmentation_confidence.value}]: "
             f"{example.sender or '(missing sender)'} - {example.subject or '(no subject)'}"
         )
     return EXIT_OK

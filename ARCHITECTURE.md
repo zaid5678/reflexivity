@@ -15,8 +15,9 @@ byte. Filenames generally encode a mailbox-owner hint, an `inbox` label, and an
 item number, with some formatting variations and occasional folder hints.
 
 The files are not single RFC 822 messages. A naive split count yields 877 pieces
-because it includes empty chunks after separators; the parser extracts 631 non-empty
-top-level messages (2-7 per document). The source has 630 29-dash separators and one
+because it includes empty chunks after separators; the top-level parser extracts 631
+non-empty messages (2-7 per document), with the thread pass currently extracting three
+additional embedded historical messages. The source has 630 29-dash separators and one
 41-dash separator. Shorter all-dash lines also occur in signatures and are not message
 boundaries. Headers mix export-style `FROM`/`TO`/`SUBJECT`, Outlook-like `Sent`,
 embedded SMTP headers, and informal quoted-message text. Dates are sparse: four
@@ -42,6 +43,7 @@ Important observed edge cases:
 
 ```text
 corpus files -> ingestion -> source_documents -> parsing -> message_segments
+                                               -> message_relationships
                                                -> deduplication / entities
                                                -> evidence-backed extraction
                                                -> graph -> reasoning -> querying
@@ -54,7 +56,7 @@ evaluation measures the stages against reviewed fixtures
 | `models` | Pydantic validation and stable IDs for the core domain records. |
 | `storage` | SQLite connections, transactions, ordered migrations, and typed repository operations. |
 | `ingestion` | Discover UTF-8 files; retain raw text, path, size, hash, and filename hints. |
-| `parsing` | Split dash-delimited messages; parse irregular headers, dates, addresses, and attachment references with offsets. |
+| `parsing` | Split dash-delimited messages; parse irregular headers, dates, addresses, quoted/forwarded messages, and attachment references with offsets. |
 | `evidence` | Verify and render document character spans. |
 | `deduplication` | Group exact/near-duplicate candidates without discarding source messages. |
 | `entities` | Resolve names and addresses while retaining alias evidence and ambiguity. |
@@ -68,15 +70,18 @@ initial SQLite migration stores raw source documents and message-segment spans.
 Migration `0002_core_data_model` adds the validated core records without discarding
 the initial schema or copying its raw document text. Migration `0003_parsed_message_headers`
 adds original RFC message IDs and raw dates to messages and stores normalized address
-details as role-specific rows.
+details as role-specific rows. Migration `0004_thread_segmentation` stores separate
+authored/quoted bodies and confidence on messages, plus typed, source-linked
+message-to-message and document-to-message edges.
 
 ## Ingestion and parsing
 
 - `ei parse` recursively discovers non-hidden files in deterministic order. The
   supplied extensionless corpus is UTF-8 and is read without rewriting its raw text.
   Invalid UTF-8 and unreadable files become per-file ingestion failures.
-- A document ID is UUID5 over its corpus-relative path and SHA-256 digest; a message
-  ID is UUID5 over that document ID, segment position, and segment content. Repeated
+- A document ID is UUID5 over its corpus-relative path and SHA-256 digest; a top-level
+  message ID is UUID5 over that document ID, segment position, and segment content.
+  Quoted message IDs add their parent ID, source position, and content hash. Repeated
   imports therefore reuse IDs, while changed source bytes get a new document ID.
 - Lines containing at least 20 dashes delimit messages. Each source span is retained in
   `message_segments`, and parsing offsets refer to Python Unicode character indices in
@@ -86,9 +91,21 @@ details as role-specific rows.
   MIME metadata. Missing or malformed values stay missing and are reported rather than
   guessed. Date-like strings in message bodies are emitted separately and never used as
   the message's sent date.
-- Embedded forwarded header text remains in the containing message body unless it is
-  separated by a corpus message delimiter; this avoids manufacturing standalone
-  messages from quoted `From:` lines.
+- Thread segmentation uses deterministic text rules, not an LLM. It recognizes
+  `On ... wrote:` attributions, forwarded/original-message labels, reply separators,
+  and embedded header blocks only when a `From:` line is supported by additional
+  header fields. Headerless `>` quote blocks are retained as low-confidence quoted
+  messages and included in the review queue. Unsupported or incomplete content is
+  never removed from the original document; `body`, `authored_body`, `quoted_body`,
+  source offsets, and confidence remain available for auditing.
+- Every parsed message gets a `CONTAINS` relationship from its source document.
+  Detected historical messages get `REPLIES_TO`, `FORWARDS`, or `QUOTES` edges to
+  their enclosing message; adjacent top-level messages are linked only when their
+  normalized subjects match. Relationship endpoints must belong to the same source
+  document, and optional marker spans are checked against the immutable source text.
+- Quoted message IDs are deterministic per document, parent message, source position,
+  and content hash. Repeated quoted text in separate documents is deliberately kept
+  as separate message occurrences with independent source references.
 - Address fields retain the observed text. `message_addresses` stores sender/To/Cc/Bcc
   roles, original values, display names, and lowercase normalized addresses when a
   syntactically recognizable email address exists. Recipients are not action owners.
@@ -97,7 +114,9 @@ details as role-specific rows.
   were present.
 - The JSON parsing report is written to `outputs/parsing_report.json` by default. It
   includes document/message counts, missing-header counts, malformed and body dates,
-  attachment references, failures, and sample messages with document references.
+  attachment references, failures, examples with original document references,
+  multiple-message document counts, extracted quoted-message counts, relationship
+  counts, confidence totals, and low-confidence review entries.
 
 ## Core data model decisions
 
@@ -143,7 +162,9 @@ details as role-specific rows.
   storage support only, and no model is invoked.
 - Important joins have relational foreign keys and indexes: message-to-document,
   entity aliases, assertion subject/predicate/object/source, evidence-to-message, and
-  action responsibility/source. JSON is not used for recipients, aliases, evidence,
+  action responsibility/source. Thread relationships are relational rows with
+  same-document endpoint checks, source-span bounds, uniqueness constraints, and
+  indexes by source and target. JSON is not used for recipients, aliases, evidence,
   assertions, or relationships.
 
 ## Technical choices and difficult cases
@@ -155,9 +176,23 @@ handed to `email.message` as though it were one well-formed RFC message.
 `python-dotenv` is the only runtime dependency, for `.env` loading; no LLM,
 fuzzy-matching, or date-parsing dependency is needed for this foundation.
 
-The main risks for later stages are distinguishing quoted/forwarded history from the
-outer message; parsing wrapped, partial, and inconsistent headers; decoding body text
-without changing evidence; representing missing or ambiguous dates;
+## Thread segmentation limitations
+
+The segmenter deliberately favors preserved ambiguity over overconfident extraction.
+An embedded block needs a recognizable sender plus corroborating headers; partial
+blocks may remain in their parent body. A plain `From:` line with enough surrounding
+header-like fields can still be prose rather than a real email, and a quoted `>` block
+can include only a partial message, so those cases are not proof of a complete
+historical message. `On ... wrote:` attributions and subject prefixes can be absent,
+localized, malformed, or misleading. Some clients strip separators, interleave
+authored text with several quoted passages, or indent header lines in ways these rules
+cannot confidently segment. Such text remains in the preserved source and low-
+confidence cases are flagged; no heuristic can guarantee a perfect thread graph.
+The parser caps recursive extraction at 12 nested messages to avoid pathological
+input, and reports the capped message for review rather than dropping its source text.
+
+The main risks for later stages are parsing wrapped, partial, and inconsistent headers;
+decoding body text without changing evidence; representing missing or ambiguous dates;
 resolving aliases without merging distinct people; identifying duplicate content
 with changed headers; and treating attachment names as references rather than
 available attachment contents.

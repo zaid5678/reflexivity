@@ -4,8 +4,9 @@ An evidence-first email intelligence engine. It turns a corpus of raw email file
 knowledge graph in which every fact links back to the exact source text it came from.
 
 Current status: **ingestion and parsing**: source-preserving document loading,
-multi-message parsing, normalized headers, and relational SQLite persistence are
-implemented. Extraction and querying are not implemented. See
+multi-message parsing, normalized headers, quoted/forwarded-message segmentation,
+confidence reporting, and relational SQLite persistence are implemented. Extraction
+and querying are not implemented. See
 [ARCHITECTURE.md](ARCHITECTURE.md) for schema and parsing decisions.
 
 ## Requirements

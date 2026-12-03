@@ -6,9 +6,17 @@ import hashlib
 import re
 from datetime import datetime
 from email.utils import getaddresses, parsedate_to_datetime
+from itertools import pairwise
 from uuid import NAMESPACE_URL, uuid5
 
-from email_intelligence.models import Document, Message, MessageAddress
+from email_intelligence.models import (
+    Document,
+    Message,
+    MessageAddress,
+    MessageRelationship,
+    MessageRelationshipType,
+    SegmentationConfidence,
+)
 from email_intelligence.parsing.models import (
     AttachmentReference,
     DetectedDate,
@@ -16,6 +24,7 @@ from email_intelligence.parsing.models import (
     ParsedAddress,
     ParsedMessage,
 )
+from email_intelligence.parsing.threading import QuoteBoundary, find_quote_boundaries
 
 _SEPARATOR = re.compile(r"(?m)^[ \t]*-{20,}[ \t]*(?:\r?\n|$)")
 _HEADER_LINE = re.compile(r"^([A-Za-z][A-Za-z0-9 -]*):[ \t]*(.*)$")
@@ -45,10 +54,14 @@ _HEADER_ALIASES = {
 _DATE_FORMATS = (
     "%A, %B %d, %Y %I:%M:%S %p",
     "%A, %B %d, %Y %I:%M %p",
+    "%A, %B %d, %Y",
     "%B %d, %Y %I:%M:%S %p",
     "%B %d, %Y %I:%M %p",
+    "%a, %b %d, %Y",
     "%a, %b %d, %Y %I:%M:%S %p",
     "%a, %b %d, %Y %I:%M %p",
+    "%b %d, %Y %I:%M:%S %p",
+    "%b %d, %Y %I:%M %p",
     "%b %d %Y",
     "%B %d %Y",
     "%b %d, %Y",
@@ -77,6 +90,7 @@ _NAMED_ATTACHMENT_PATTERNS = (
 )
 _ATTACHMENT_MENTION = re.compile(r"\b(?:attached|attachment|attachments)\b", re.I)
 _EMAIL = re.compile(r"^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$")
+_MAX_QUOTE_DEPTH = 12
 
 
 def parse_date(value: str) -> datetime | None:
@@ -95,6 +109,7 @@ def parse_date(value: str) -> datetime | None:
     except ValueError:
         pass
     candidate = re.sub(r"(\d)(st|nd|rd|th)\b", r"\1", candidate, flags=re.I)
+    candidate = re.sub(r"\s+at\s+", " ", candidate, flags=re.I)
     for date_format in _DATE_FORMATS:
         try:
             return datetime.strptime(candidate, date_format)
@@ -337,17 +352,345 @@ def _segments(raw_text: str) -> list[tuple[int, int, str]]:
     return segments
 
 
+def _build_parsed_message(
+    document: Document,
+    *,
+    message_id: str,
+    position: int,
+    segment_start: int,
+    segment_end: int,
+    body: str,
+    body_start: int,
+    headers: dict[str, list[str]],
+    confidence: SegmentationConfidence,
+    is_quoted: bool,
+    sender_override: str | None = None,
+    date_override: str | None = None,
+    authored_body: str | None = None,
+    quoted_body: str | None = None,
+) -> tuple[ParsedMessage, list[str], DetectedDate | None]:
+    values = {key: items[0] for key, items in headers.items() if items}
+    sender = values.get("from") or sender_override
+    date_raw = values.get("date") or date_override
+    sent_at = parse_date(date_raw) if date_raw else None
+    missing = [
+        key
+        for key, value in (
+            ("from", sender),
+            ("to", values.get("to")),
+            ("subject", values.get("subject")),
+            ("date", date_raw),
+            ("message_id", values.get("message_id")),
+        )
+        if not value or not value.strip()
+    ]
+    warnings: list[str] = []
+    malformed_date: DetectedDate | None = None
+    if values.get("date") and sent_at is None:
+        raw_position = document.raw_text.find(
+            values["date"], segment_start, segment_end
+        )
+        raw_position = max(raw_position, segment_start)
+        malformed_date = DetectedDate(
+            raw_value=values["date"],
+            character_start=raw_position,
+            character_end=raw_position + len(values["date"]),
+            source="header",
+            document_id=document.document_id,
+            message_id=message_id,
+            source_path=document.relative_path,
+        )
+        warnings.append(f"Unrecognized date header: {values['date']}")
+    if len(headers.get("from", [])) > 1:
+        warnings.append("Multiple From headers; the first was used.")
+    if len(headers.get("subject", [])) > 1:
+        warnings.append("Multiple Subject headers; the first was used.")
+    if confidence is SegmentationConfidence.LOW:
+        warnings.append("Quoted-message boundary is ambiguous; review the source document.")
+
+    sender_values = _parse_addresses(sender or "")
+    to_values = _parse_addresses(", ".join(headers.get("to", [])))
+    cc_values = _parse_addresses(", ".join(headers.get("cc", [])))
+    bcc_values = _parse_addresses(", ".join(headers.get("bcc", [])))
+    addresses = [
+        MessageAddress(field=field, **address.model_dump())
+        for field, values_for_field in (
+            ("sender", sender_values[:1]),
+            ("to", to_values),
+            ("cc", cc_values),
+            ("bcc", bcc_values),
+        )
+        for address in values_for_field
+    ]
+    message = Message(
+        message_id=message_id,
+        document_id=document.document_id,
+        sender=sender,
+        recipients=[address.original_value for address in to_values],
+        cc=[address.original_value for address in cc_values],
+        bcc=[address.original_value for address in bcc_values],
+        subject=values.get("subject"),
+        sent_at=sent_at,
+        date_raw=date_raw,
+        rfc_message_id=values.get("message_id"),
+        body=body,
+        addresses=addresses,
+        authored_body=body if authored_body is None else authored_body,
+        quoted_body=quoted_body,
+        is_quoted=is_quoted,
+        segmentation_confidence=confidence,
+    )
+    authored = body if authored_body is None else authored_body
+    content_dates = _content_dates(authored, body_start, document, message_id)
+    attachments = _attachment_references(
+        document,
+        message_id,
+        document.relative_path,
+        authored,
+        body_start,
+    )
+    return (
+        ParsedMessage(
+            message=message,
+            source_path=document.relative_path,
+            segment_position=position,
+            character_start=segment_start,
+            character_end=segment_end,
+            body_start=body_start,
+            body_end=body_start + len(body),
+            content_dates=content_dates,
+            attachment_references=attachments,
+            warnings=warnings,
+        ),
+        missing,
+        malformed_date,
+    )
+
+
+def _relationship_id(
+    document_id: str,
+    relationship_type: MessageRelationshipType,
+    source_message_id: str | None,
+    target_message_id: str,
+    character_start: int | None,
+) -> str:
+    return str(
+        uuid5(
+            NAMESPACE_URL,
+            "email-intelligence:relationship:"
+            f"{document_id}:{relationship_type.value}:{source_message_id}:"
+            f"{target_message_id}:{character_start}",
+        )
+    )
+
+
+def _make_relationship(
+    document: Document,
+    relationship_type: MessageRelationshipType,
+    target_message_id: str,
+    *,
+    source_message_id: str | None = None,
+    character_start: int | None = None,
+    character_end: int | None = None,
+    confidence: SegmentationConfidence = SegmentationConfidence.HIGH,
+) -> MessageRelationship:
+    return MessageRelationship(
+        relationship_id=_relationship_id(
+            document.document_id,
+            relationship_type,
+            source_message_id,
+            target_message_id,
+            character_start,
+        ),
+        document_id=document.document_id,
+        relationship_type=relationship_type,
+        source_message_id=source_message_id,
+        target_message_id=target_message_id,
+        character_start=character_start,
+        character_end=character_end,
+        confidence=confidence,
+    )
+
+
+def _subject_relation(subject: str | None) -> MessageRelationshipType:
+    if subject and re.match(r"(?i)^\s*re\s*:", subject):
+        return MessageRelationshipType.REPLIES_TO
+    if subject and re.match(r"(?i)^\s*(?:fw|fwd)\s*:", subject):
+        return MessageRelationshipType.FORWARDS
+    return MessageRelationshipType.QUOTES
+
+
+def _normalized_subject(subject: str | None) -> str:
+    return re.sub(
+        r"(?i)^\s*(?:(?:re|fw|fwd)\s*:\s*)+",
+        "",
+        subject or "",
+    ).strip().casefold()
+
+
 def parse_document(document: Document) -> DocumentParseResult:
-    """Split a source document into messages and extract available headers."""
+    """Split documents and recursively extract quoted and forwarded messages."""
     parsed_messages: list[ParsedMessage] = []
-    missing_counts: dict[str, int] = {}
+    relationships: list[MessageRelationship] = []
+    missing_headers: list[str] = []
     malformed_dates: list[DetectedDate] = []
     document_warnings: list[str] = []
+    segments = _segments(document.raw_text)
+    next_nested_position = len(segments)
 
-    for position, (segment_start, segment_end, segment) in enumerate(_segments(document.raw_text)):
-        headers, header_body_offset = _parse_headers(segment)
-        body, body_start, body_end = _trimmed_body(segment, segment_start, header_body_offset)
+    def parse_segment(
+        *,
+        message_id: str,
+        position: int,
+        segment_start: int,
+        segment_end: int,
+        body: str,
+        body_start: int,
+        headers: dict[str, list[str]],
+        confidence: SegmentationConfidence,
+        is_quoted: bool,
+        sender_override: str | None = None,
+        date_override: str | None = None,
+        depth: int = 0,
+    ) -> ParsedMessage:
+        nonlocal next_nested_position
         values = {key: items[0] for key, items in headers.items() if items}
+        detected_candidates = [
+            candidate
+            for candidate in find_quote_boundaries(
+                body,
+                parent_subject=values.get("subject"),
+                parse_headers=_parse_headers,
+                canonical_header=_canonical_header,
+            )
+            if not (is_quoted and candidate.confidence is SegmentationConfidence.LOW)
+        ]
+        depth_limit_reached = depth >= _MAX_QUOTE_DEPTH and bool(detected_candidates)
+        candidates = detected_candidates if depth < _MAX_QUOTE_DEPTH else []
+        if depth_limit_reached:
+            confidence = SegmentationConfidence.LOW
+        valid_candidates: list[QuoteBoundary] = []
+        for index, candidate in enumerate(candidates):
+            candidate_end = (
+                candidates[index + 1].start if index + 1 < len(candidates) else len(body)
+            )
+            if candidate.body_start <= candidate_end and body[
+                candidate.body_start:candidate_end
+            ].strip():
+                valid_candidates.append(candidate)
+        if (
+            valid_candidates
+            and valid_candidates[0].confidence is not SegmentationConfidence.LOW
+        ):
+            valid_candidates = valid_candidates[:1]
+
+        authored_end = valid_candidates[0].start if valid_candidates else len(body)
+        authored_body = body[:authored_end]
+        quoted_body = body[authored_end:] if valid_candidates else None
+        parsed, missing, malformed = _build_parsed_message(
+            document,
+            message_id=message_id,
+            position=position,
+            segment_start=segment_start,
+            segment_end=segment_end,
+            body=body,
+            body_start=body_start,
+            headers=headers,
+            confidence=confidence,
+            is_quoted=is_quoted,
+            sender_override=sender_override,
+            date_override=date_override,
+            authored_body=authored_body,
+            quoted_body=quoted_body,
+        )
+        parsed_messages.append(parsed)
+        missing_headers.extend(missing)
+        if malformed:
+            malformed_dates.append(malformed)
+        if missing:
+            document_warnings.append(
+                f"Message {message_id} is missing: {', '.join(missing)}"
+            )
+        relationships.append(
+            _make_relationship(
+                document,
+                MessageRelationshipType.CONTAINS,
+                message_id,
+                confidence=confidence,
+            )
+        )
+        if depth_limit_reached:
+            parsed_messages[-1] = parsed.model_copy(
+                update={
+                    "warnings": [
+                        "Maximum quoted-message nesting depth reached; "
+                        "remaining content is retained.",
+                        *parsed.warnings,
+                    ]
+                }
+            )
+        for index, candidate in enumerate(valid_candidates):
+            candidate_end = (
+                valid_candidates[index + 1].start
+                if index + 1 < len(valid_candidates)
+                else len(body)
+            )
+            raw_child_body = body[candidate.body_start:candidate_end]
+            left = len(raw_child_body) - len(raw_child_body.lstrip())
+            child_body = raw_child_body.strip()
+            if not child_body:
+                continue
+            child_body_start = body_start + candidate.body_start + left
+            child_start = body_start + candidate.start
+            child_end = body_start + candidate_end
+            child_segment = document.raw_text[child_start:child_end]
+            child_id = str(
+                uuid5(
+                    NAMESPACE_URL,
+                    f"email-intelligence:quoted:{document.document_id}:{message_id}:"
+                    f"{child_start}:{hashlib.sha256(child_segment.encode('utf-8')).hexdigest()}",
+                )
+            )
+            child_headers = {key: list(items) for key, items in candidate.headers.items()}
+            if candidate.sender and "from" not in child_headers:
+                child_headers["from"] = [candidate.sender]
+            child_position = next_nested_position
+            next_nested_position += 1
+            relation_end = min(
+                body_start + candidate.marker_end,
+                child_end,
+            )
+            relationships.append(
+                _make_relationship(
+                    document,
+                    candidate.relation_type,
+                    child_id,
+                    source_message_id=message_id,
+                    character_start=child_start,
+                    character_end=max(child_start + 1, relation_end),
+                    confidence=candidate.confidence,
+                )
+            )
+            parse_segment(
+                message_id=child_id,
+                position=child_position,
+                segment_start=child_start,
+                segment_end=child_end,
+                body=child_body,
+                body_start=child_body_start,
+                headers=child_headers,
+                confidence=candidate.confidence,
+                is_quoted=True,
+                sender_override=candidate.sender,
+                date_override=candidate.date_raw,
+                depth=depth + 1,
+            )
+        return parsed
+
+    top_level_messages: list[ParsedMessage] = []
+    for position, (segment_start, segment_end, segment) in enumerate(segments):
+        headers, header_body_offset = _parse_headers(segment)
+        body, body_start, _ = _trimmed_body(segment, segment_start, header_body_offset)
         message_id = str(
             uuid5(
                 NAMESPACE_URL,
@@ -355,98 +698,42 @@ def parse_document(document: Document) -> DocumentParseResult:
                 f"{hashlib.sha256(segment.encode('utf-8')).hexdigest()}",
             )
         )
+        top_level = parse_segment(
+            message_id=message_id,
+            position=position,
+            segment_start=segment_start,
+            segment_end=segment_end,
+            body=body,
+            body_start=body_start,
+            headers=headers,
+            confidence=SegmentationConfidence.HIGH,
+            is_quoted=False,
+        )
+        top_level_messages.append(top_level)
 
-        missing: list[str] = []
-        for key in ("from", "to", "subject", "date", "message_id"):
-            if not values.get(key, "").strip():
-                missing.append(key)
-                missing_counts[key] = missing_counts.get(key, 0) + 1
-
-        sender_values = _parse_addresses(values.get("from", ""))
-        to_values = _parse_addresses(", ".join(headers.get("to", [])))
-        cc_values = _parse_addresses(", ".join(headers.get("cc", [])))
-        bcc_values = _parse_addresses(", ".join(headers.get("bcc", [])))
-        date_raw = values.get("date")
-        sent_at = parse_date(date_raw) if date_raw else None
-        warnings: list[str] = []
-        if date_raw and sent_at is None:
-            raw_position = segment.find(date_raw)
-            malformed_dates.append(
-                DetectedDate(
-                    raw_value=date_raw,
-                    character_start=segment_start + max(raw_position, 0),
-                    character_end=segment_start + max(raw_position, 0) + len(date_raw),
-                    source="header",
-                    document_id=document.document_id,
-                    message_id=message_id,
-                    source_path=document.relative_path,
+    for current, older in pairwise(top_level_messages):
+        current_subject = current.message.subject
+        older_subject = older.message.subject
+        if current_subject and _normalized_subject(current_subject) == _normalized_subject(
+            older_subject
+        ):
+            relation_type = _subject_relation(current_subject)
+            relationships.append(
+                _make_relationship(
+                    document,
+                    relation_type,
+                    older.message.message_id,
+                    source_message_id=current.message.message_id,
+                    confidence=SegmentationConfidence.MEDIUM,
                 )
             )
-            warnings.append(f"Unrecognized date header: {date_raw}")
-        if len(headers.get("from", [])) > 1:
-            warnings.append("Multiple From headers; the first was used.")
-        if len(headers.get("subject", [])) > 1:
-            warnings.append("Multiple Subject headers; the first was used.")
 
-        addresses = [
-            MessageAddress(field=field, **address.model_dump())
-            for field, values_for_field in (
-                ("sender", sender_values[:1]),
-                ("to", to_values),
-                ("cc", cc_values),
-                ("bcc", bcc_values),
-            )
-            for address in values_for_field
-        ]
-        message = Message(
-            message_id=message_id,
-            document_id=document.document_id,
-            sender=values.get("from"),
-            recipients=[address.original_value for address in to_values],
-            cc=[address.original_value for address in cc_values],
-            bcc=[address.original_value for address in bcc_values],
-            subject=values.get("subject"),
-            sent_at=sent_at,
-            date_raw=date_raw,
-            rfc_message_id=values.get("message_id"),
-            body=body,
-            addresses=addresses,
-        )
-        message_content_dates = _content_dates(body, body_start, document, message_id)
-        attachments = _attachment_references(
-            document,
-            message_id,
-            document.relative_path,
-            body,
-            body_start,
-        )
-        parsed_messages.append(
-            ParsedMessage(
-                message=message,
-                source_path=document.relative_path,
-                segment_position=position,
-                character_start=segment_start,
-                character_end=segment_end,
-                body_start=body_start,
-                body_end=body_end,
-                content_dates=message_content_dates,
-                attachment_references=attachments,
-                warnings=warnings,
-            )
-        )
-        if missing:
-            document_warnings.append(
-                f"Message {message_id} is missing: {', '.join(missing)}"
-            )
-
+    parsed_messages.sort(key=lambda parsed: (parsed.character_start, parsed.segment_position))
     return DocumentParseResult(
         document=document,
         messages=parsed_messages,
-        missing_headers=[
-            header
-            for header, count in missing_counts.items()
-            for _ in range(count)
-        ],
+        relationships=relationships,
+        missing_headers=missing_headers,
         malformed_dates=malformed_dates,
         warnings=document_warnings,
     )

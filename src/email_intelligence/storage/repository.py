@@ -20,6 +20,7 @@ from email_intelligence.models import (
     Evidence,
     Message,
     MessageAddress,
+    MessageRelationship,
     ModelCall,
     ProcessingRun,
     Relationship,
@@ -117,8 +118,9 @@ class Repository:
                 INSERT INTO messages (
                     message_id, document_id, segment_id, sender, sender_entity_id,
                     subject, sent_at, date_raw, rfc_message_id, body, body_hash,
+                    authored_body, quoted_body, is_quoted, segmentation_confidence,
                     thread_id, message_type, processing_status
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     message.message_id,
@@ -132,6 +134,10 @@ class Repository:
                     message.rfc_message_id,
                     message.body,
                     message.body_hash,
+                    message.authored_body,
+                    message.quoted_body,
+                    int(message.is_quoted),
+                    _enum_value(message.segmentation_confidence),
                     message.thread_id,
                     message.message_type,
                     _enum_value(message.processing_status),
@@ -186,7 +192,9 @@ class Repository:
                 """
                 UPDATE messages
                 SET sender = ?, subject = ?, sent_at = ?, date_raw = ?,
-                    rfc_message_id = ?, body = ?, body_hash = ?, message_type = ?
+                    rfc_message_id = ?, body = ?, body_hash = ?, authored_body = ?,
+                    quoted_body = ?, is_quoted = ?, segmentation_confidence = ?,
+                    message_type = ?
                 WHERE message_id = ?
                 """,
                 (
@@ -197,6 +205,10 @@ class Repository:
                     message.rfc_message_id,
                     message.body,
                     message.body_hash,
+                    message.authored_body,
+                    message.quoted_body,
+                    int(message.is_quoted),
+                    _enum_value(message.segmentation_confidence),
                     message.message_type,
                     message.message_id,
                 ),
@@ -271,6 +283,40 @@ class Repository:
                 segment_id = segment["id"]
             self.add_message(message.model_copy(update={"segment_id": segment_id}))
 
+    def replace_message_relationships(
+        self,
+        document_id: str,
+        relationships: list[MessageRelationship],
+    ) -> None:
+        """Replace one document's derived thread edges atomically."""
+        if any(relationship.document_id != document_id for relationship in relationships):
+            raise ValueError("all message relationships must belong to the supplied document")
+        with _atomic_write(self._connection):
+            self._connection.execute(
+                "DELETE FROM message_relationships WHERE document_id = ?", (document_id,)
+            )
+            self._connection.executemany(
+                """
+                INSERT INTO message_relationships (
+                    relationship_id, document_id, relationship_type, source_message_id,
+                    target_message_id, character_start, character_end, confidence
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                [
+                    (
+                        relationship.relationship_id,
+                        relationship.document_id,
+                        _enum_value(relationship.relationship_type),
+                        relationship.source_message_id,
+                        relationship.target_message_id,
+                        relationship.character_start,
+                        relationship.character_end,
+                        _enum_value(relationship.confidence),
+                    )
+                    for relationship in relationships
+                ],
+            )
+
     def get_message(self, message_id: str) -> Message | None:
         row = self._connection.execute(
             "SELECT * FROM messages WHERE message_id = ?", (message_id,)
@@ -322,6 +368,10 @@ class Repository:
             date_raw=row["date_raw"],
             rfc_message_id=row["rfc_message_id"],
             body=row["body"],
+            authored_body=row["authored_body"],
+            quoted_body=row["quoted_body"],
+            is_quoted=bool(row["is_quoted"]),
+            segmentation_confidence=row["segmentation_confidence"],
             addresses=[
                 MessageAddress(
                     field=address["field"],

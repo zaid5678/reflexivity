@@ -17,9 +17,12 @@ from email_intelligence.models import (
     EpistemicStatus,
     Evidence,
     Message,
+    MessageRelationship,
+    MessageRelationshipType,
     ModelCall,
     ProcessingRun,
     Relationship,
+    SegmentationConfidence,
     TemporalStatus,
     ValueQualifier,
 )
@@ -54,6 +57,45 @@ def test_document_validates_digest_and_utf8_byte_count() -> None:
 def test_message_rejects_a_hash_for_different_body() -> None:
     with pytest.raises(ValidationError, match="SHA-256 digest"):
         Message(document_id="document-1", body="body", body_hash="0" * 64)
+
+
+def test_message_validates_authored_and_quoted_body_partition() -> None:
+    message = Message(
+        document_id="document-1",
+        body="new text\nquoted text",
+        authored_body="new text\n",
+        quoted_body="quoted text",
+        segmentation_confidence=SegmentationConfidence.MEDIUM,
+    )
+    assert message.authored_body + message.quoted_body == message.body
+
+    with pytest.raises(ValidationError, match="preserve the complete body"):
+        Message(
+            document_id="document-1",
+            body="new text\nquoted text",
+            authored_body="new text",
+            quoted_body="quoted text",
+        )
+
+
+def test_message_relationship_requires_valid_directional_endpoints() -> None:
+    relationship = MessageRelationship(
+        document_id="document-1",
+        relationship_type=MessageRelationshipType.REPLIES_TO,
+        source_message_id="newer",
+        target_message_id="older",
+        confidence=SegmentationConfidence.HIGH,
+        character_start=10,
+        character_end=20,
+    )
+    assert relationship.source_message_id == "newer"
+
+    with pytest.raises(ValidationError, match="requires a source message"):
+        MessageRelationship(
+            document_id="document-1",
+            relationship_type=MessageRelationshipType.REPLIES_TO,
+            target_message_id="older",
+        )
 
 
 def test_assertion_preserves_negative_belief_and_approximate_proposal() -> None:

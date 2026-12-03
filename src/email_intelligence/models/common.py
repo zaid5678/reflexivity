@@ -42,6 +42,19 @@ class MessageProcessingStatus(StrEnum):
     SKIPPED = "skipped"
 
 
+class SegmentationConfidence(StrEnum):
+    HIGH = "HIGH"
+    MEDIUM = "MEDIUM"
+    LOW = "LOW"
+
+
+class MessageRelationshipType(StrEnum):
+    CONTAINS = "CONTAINS"
+    REPLIES_TO = "REPLIES_TO"
+    FORWARDS = "FORWARDS"
+    QUOTES = "QUOTES"
+
+
 class AliasType(StrEnum):
     EMAIL = "email"
     DISPLAY_NAME = "display_name"
