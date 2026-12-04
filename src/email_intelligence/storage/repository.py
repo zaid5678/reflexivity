@@ -22,6 +22,9 @@ from email_intelligence.models import (
     Document,
     Entity,
     EntityAlias,
+    EntityMergeEvent,
+    EntityResolutionCandidate,
+    EntityResolutionDecision,
     Evidence,
     Message,
     MessageAddress,
@@ -29,6 +32,7 @@ from email_intelligence.models import (
     ModelCall,
     ProcessingRun,
     Relationship,
+    ResolutionOutcome,
 )
 from email_intelligence.storage.database import transaction
 
@@ -70,6 +74,12 @@ class Repository:
     def __init__(self, connection: sqlite3.Connection) -> None:
         self._connection = connection
 
+    @contextmanager
+    def atomic(self) -> Generator[None, None, None]:
+        """Group repository operations into one transaction or nested savepoint."""
+        with _atomic_write(self._connection):
+            yield
+
     def add_document(self, document: Document) -> None:
         self._connection.execute(
             """
@@ -91,6 +101,25 @@ class Repository:
                 _json_text(document.metadata),
             ),
         )
+
+    def update_entity_resolution_candidate_decision(
+        self,
+        candidate_id: str,
+        *,
+        outcome: ResolutionOutcome,
+        rationale: str,
+        updated_at: str,
+    ) -> None:
+        cursor = self._connection.execute(
+            """
+            UPDATE entity_resolution_candidates
+            SET outcome = ?, rationale = ?, updated_at = ?
+            WHERE candidate_id = ?
+            """,
+            (outcome.value, rationale, updated_at, candidate_id),
+        )
+        if cursor.rowcount != 1:
+            raise KeyError(f"Resolution candidate {candidate_id!r} does not exist")
 
     def get_document(self, document_id: str) -> Document | None:
         row = self._connection.execute(
@@ -649,6 +678,247 @@ class Repository:
             aliases=[alias[0] for alias in aliases],
             metadata=json.loads(row["metadata_json"]),
         )
+
+    def list_entities(self) -> list[Entity]:
+        rows = self._connection.execute("SELECT entity_id FROM entities ORDER BY entity_id")
+        entities: list[Entity] = []
+        for row in rows:
+            entity = self.get_entity(row["entity_id"])
+            if entity is None:
+                raise RuntimeError("An entity disappeared while listing entities.")
+            entities.append(entity)
+        return entities
+
+    def list_entity_aliases(self, entity_id: str) -> list[EntityAlias]:
+        rows = self._connection.execute(
+            """
+            SELECT * FROM entity_aliases WHERE entity_id = ?
+            ORDER BY position, alias_id
+            """,
+            (entity_id,),
+        )
+        return [
+            EntityAlias(
+                alias_id=row["alias_id"],
+                entity_id=row["entity_id"],
+                alias_text=row["alias_text"],
+                normalized_alias=row["normalized_alias"],
+                alias_type=row["alias_type"],
+                source_message_id=row["source_message_id"],
+                created_at=row["created_at"],
+            )
+            for row in rows
+        ]
+
+    def list_canonical_entity_aliases(self, entity_id: str) -> list[EntityAlias]:
+        """Return source-preserving aliases for every record in a logical entity group."""
+        canonical_id = self.canonical_entity_id(entity_id)
+        aliases = []
+        for entity in self.list_entities():
+            if self.canonical_entity_id(entity.entity_id) == canonical_id:
+                aliases.extend(self.list_entity_aliases(entity.entity_id))
+        return aliases
+
+    def save_entity_resolution_candidate(
+        self,
+        candidate: EntityResolutionCandidate,
+        *,
+        updated_at: str,
+    ) -> None:
+        self._connection.execute(
+            """
+            INSERT INTO entity_resolution_candidates (
+                candidate_id, entity_a_id, entity_b_id, outcome, confidence,
+                name_similarity, context_similarity, matching_signals_json,
+                rationale, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(candidate_id) DO UPDATE SET
+                outcome = excluded.outcome,
+                confidence = excluded.confidence,
+                name_similarity = excluded.name_similarity,
+                context_similarity = excluded.context_similarity,
+                matching_signals_json = excluded.matching_signals_json,
+                rationale = excluded.rationale,
+                updated_at = excluded.updated_at
+            """,
+            (
+                candidate.candidate_id,
+                candidate.entity_a_id,
+                candidate.entity_b_id,
+                candidate.outcome.value,
+                candidate.confidence,
+                candidate.name_similarity,
+                candidate.context_similarity,
+                json.dumps(candidate.matching_signals, separators=(",", ":")),
+                candidate.rationale,
+                updated_at,
+            ),
+        )
+
+    def get_entity_resolution_candidate(self, candidate_id: str) -> dict[str, Any] | None:
+        row = self._connection.execute(
+            "SELECT * FROM entity_resolution_candidates WHERE candidate_id = ?",
+            (candidate_id,),
+        ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_entity_resolution_decisions(
+        self,
+        candidate_id: str,
+    ) -> list[EntityResolutionDecision]:
+        rows = self._connection.execute(
+            """
+            SELECT * FROM entity_resolution_decisions
+            WHERE candidate_id = ? ORDER BY rowid
+            """,
+            (candidate_id,),
+        )
+        return [
+            EntityResolutionDecision(
+                decision_id=row["decision_id"],
+                candidate_id=row["candidate_id"],
+                entity_a_id=row["entity_a_id"],
+                entity_b_id=row["entity_b_id"],
+                outcome=row["outcome"],
+                decision_source=row["decision_source"],
+                decided_by=row["decided_by"],
+                rationale=row["rationale"],
+                decided_at=row["decided_at"],
+            )
+            for row in rows
+        ]
+
+    def add_entity_resolution_decision(
+        self,
+        decision: EntityResolutionDecision,
+    ) -> None:
+        candidate = self.get_entity_resolution_candidate(decision.candidate_id)
+        if candidate is None:
+            raise KeyError(f"Resolution candidate {decision.candidate_id!r} does not exist")
+        if (
+            candidate["entity_a_id"] != decision.entity_a_id
+            or candidate["entity_b_id"] != decision.entity_b_id
+        ):
+            raise ValueError("resolution decision endpoints do not match the candidate")
+        self._connection.execute(
+            """
+            INSERT INTO entity_resolution_decisions (
+                decision_id, candidate_id, entity_a_id, entity_b_id, outcome,
+                decision_source, decided_by, rationale, decided_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                decision.decision_id,
+                decision.candidate_id,
+                decision.entity_a_id,
+                decision.entity_b_id,
+                decision.outcome.value,
+                decision.decision_source,
+                decision.decided_by,
+                decision.rationale,
+                decision.decided_at.isoformat(),
+            ),
+        )
+
+    def add_entity_merge_event(self, event: EntityMergeEvent) -> None:
+        self._connection.execute(
+            """
+            INSERT INTO entity_merge_events (
+                event_id, merge_id, source_entity_id, canonical_entity_id, action,
+                actor, reason, resolution_decision_id, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                event.event_id,
+                event.merge_id,
+                event.source_entity_id,
+                event.canonical_entity_id,
+                event.action,
+                event.actor,
+                event.reason,
+                event.resolution_decision_id,
+                event.created_at.isoformat(),
+            ),
+        )
+
+    def active_entity_merge_events(self) -> list[EntityMergeEvent]:
+        rows = self._connection.execute(
+            """
+            SELECT event_id, merge_id, source_entity_id, canonical_entity_id, action,
+                   actor, reason, resolution_decision_id, created_at
+            FROM entity_merge_events AS events
+            WHERE event_sequence = (
+                SELECT max(latest.event_sequence)
+                FROM entity_merge_events AS latest
+                WHERE latest.merge_id = events.merge_id
+            )
+              AND action = 'MERGE'
+            ORDER BY event_sequence
+            """
+        )
+        return [
+            EntityMergeEvent(
+                event_id=row["event_id"],
+                merge_id=row["merge_id"],
+                source_entity_id=row["source_entity_id"],
+                canonical_entity_id=row["canonical_entity_id"],
+                action=row["action"],
+                actor=row["actor"],
+                reason=row["reason"],
+                resolution_decision_id=row["resolution_decision_id"],
+                created_at=row["created_at"],
+            )
+            for row in rows
+        ]
+
+    def canonical_entity_id(self, entity_id: str) -> str:
+        if self.get_entity(entity_id) is None:
+            raise KeyError(f"Entity {entity_id!r} does not exist")
+        redirects = {
+            event.source_entity_id: event.canonical_entity_id
+            for event in self.active_entity_merge_events()
+        }
+        visited: set[str] = set()
+        current = entity_id
+        while current in redirects:
+            if current in visited:
+                raise RuntimeError("Active entity merge history contains a cycle.")
+            visited.add(current)
+            current = redirects[current]
+        return current
+
+    def entity_merge_history(self, merge_id: str) -> list[EntityMergeEvent]:
+        rows = self._connection.execute(
+            """
+            SELECT event_id, merge_id, source_entity_id, canonical_entity_id, action,
+                   actor, reason, resolution_decision_id, created_at
+            FROM entity_merge_events WHERE merge_id = ? ORDER BY event_sequence
+            """,
+            (merge_id,),
+        )
+        return [
+            EntityMergeEvent(
+                event_id=row["event_id"],
+                merge_id=row["merge_id"],
+                source_entity_id=row["source_entity_id"],
+                canonical_entity_id=row["canonical_entity_id"],
+                action=row["action"],
+                actor=row["actor"],
+                reason=row["reason"],
+                resolution_decision_id=row["resolution_decision_id"],
+                created_at=row["created_at"],
+            )
+            for row in rows
+        ]
+
+    def list_entity_resolution_candidates(self) -> list[dict[str, Any]]:
+        rows = self._connection.execute(
+            """
+            SELECT * FROM entity_resolution_candidates
+            ORDER BY confidence DESC, candidate_id
+            """
+        )
+        return [dict(row) for row in rows]
 
     def get_entity_alias(self, alias_id: str) -> EntityAlias | None:
         row = self._connection.execute(

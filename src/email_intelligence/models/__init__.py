@@ -9,6 +9,7 @@ from email_intelligence.models.common import (
     MessageProcessingStatus,
     MessageRelationshipType,
     ProcessingRunStatus,
+    ResolutionOutcome,
     ResponsibilityType,
     SegmentationConfidence,
     TemporalStatus,
@@ -16,6 +17,11 @@ from email_intelligence.models.common import (
 )
 from email_intelligence.models.documents import Document, Message, MessageAddress
 from email_intelligence.models.entities import Entity, EntityAlias
+from email_intelligence.models.entity_resolution import (
+    EntityMergeEvent,
+    EntityResolutionCandidate,
+    EntityResolutionDecision,
+)
 from email_intelligence.models.message_relationships import MessageRelationship
 from email_intelligence.models.operations import Action, ModelCall, ProcessingRun
 
@@ -28,6 +34,9 @@ __all__ = [
     "Document",
     "Entity",
     "EntityAlias",
+    "EntityMergeEvent",
+    "EntityResolutionCandidate",
+    "EntityResolutionDecision",
     "EpistemicStatus",
     "Evidence",
     "Message",
@@ -39,6 +48,7 @@ __all__ = [
     "ProcessingRun",
     "ProcessingRunStatus",
     "Relationship",
+    "ResolutionOutcome",
     "ResponsibilityType",
     "SegmentationConfidence",
     "TemporalStatus",

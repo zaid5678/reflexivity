@@ -48,6 +48,12 @@ class SegmentationConfidence(StrEnum):
     LOW = "LOW"
 
 
+class ResolutionOutcome(StrEnum):
+    AUTO_MERGE = "AUTO_MERGE"
+    REVIEW_REQUIRED = "REVIEW_REQUIRED"
+    DISTINCT = "DISTINCT"
+
+
 class MessageRelationshipType(StrEnum):
     CONTAINS = "CONTAINS"
     REPLIES_TO = "REPLIES_TO"

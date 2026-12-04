@@ -6,6 +6,10 @@ from pathlib import Path
 import pytest
 
 from email_intelligence.cli import EXIT_CONFIG, EXIT_ERROR, EXIT_OK, main
+from email_intelligence.entities.resolution import resolve_entities
+from email_intelligence.models import Entity
+from email_intelligence.storage.database import initialise_database, open_database
+from email_intelligence.storage.repository import Repository
 
 
 def test_init_db_creates_database_then_reports_up_to_date(
@@ -146,3 +150,77 @@ def test_extract_openai_provider_requires_key_without_making_a_call(
     monkeypatch.setenv("EI_PROJECT_ROOT", str(project))
     assert main(["extract"]) == EXIT_CONFIG
     assert "EI_LLM_API_KEY is not set" in capsys.readouterr().err
+
+
+def test_resolve_entities_writes_a_review_report(
+    project: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("EI_PROJECT_ROOT", str(project))
+    report_path = tmp_path / "resolution-report.json"
+    assert main(
+        [
+            "resolve-entities",
+            "--database",
+            str(tmp_path / "resolution.db"),
+            "--report",
+            str(report_path),
+        ]
+    ) == EXIT_OK
+    assert "Entities discovered: 0" in capsys.readouterr().out
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert report["entities_discovered"] == 0
+    assert report["candidates"] == []
+
+
+def test_resolution_suggestions_require_explicit_api_configuration(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("EI_PROJECT_ROOT", str(project))
+    assert main(["resolve-entities", "--suggest-with-llm"]) == EXIT_CONFIG
+    assert "EI_LLM_API_KEY is not set" in capsys.readouterr().err
+
+
+def test_decide_entity_command_records_human_merge(
+    project: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("EI_PROJECT_ROOT", str(project))
+    database = tmp_path / "decisions.db"
+    with open_database(database) as connection:
+        initialise_database(connection)
+        repository = Repository(connection)
+        repository.add_entity(
+            Entity(entity_id="person-a", canonical_name="Kevin Davby", entity_type="person")
+        )
+        repository.add_entity(
+            Entity(entity_id="person-b", canonical_name="Kevin Davy", entity_type="person")
+        )
+        candidate = resolve_entities(repository).candidates[0]
+
+    assert main(
+        [
+            "decide-entity",
+            candidate.candidate_id,
+            "--outcome",
+            "AUTO_MERGE",
+            "--decided-by",
+            "reviewer",
+            "--rationale",
+            "Confirmed same person",
+            "--database",
+            str(database),
+        ]
+    ) == EXIT_OK
+    assert "Decision recorded: AUTO_MERGE" in capsys.readouterr().out
+    with open_database(database) as connection:
+        repository = Repository(connection)
+        assert repository.canonical_entity_id("person-a") == repository.canonical_entity_id(
+            "person-b"
+        )

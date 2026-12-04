@@ -3,12 +3,11 @@
 An evidence-first email intelligence engine. It turns a corpus of raw email files into a
 knowledge graph in which every fact links back to the exact source text it came from.
 
-Current status: **ingestion, parsing, and deterministic deduplication**: source-preserving
-document loading, multi-message parsing, normalized headers, quoted/forwarded-message
-segmentation, confidence reporting, relational SQLite persistence, and conservative
-message matching are implemented. Structured entity extraction is available through a
-replaceable provider interface; graph extraction and querying are not implemented. See
-[ARCHITECTURE.md](ARCHITECTURE.md) for schema and parsing decisions.
+Current status: **ingestion, parsing, deterministic message deduplication, canonical-message
+entity extraction, and conservative entity resolution** are implemented. Original source
+records remain intact; resolution uses reversible logical redirects and retains merge
+history. Graph querying is not implemented. See [ARCHITECTURE.md](ARCHITECTURE.md) for
+schema and parsing decisions.
 
 ## Requirements
 
@@ -39,6 +38,9 @@ Without uv: `python3 -m venv .venv && source .venv/bin/activate && pip install -
 | `uv run ei deduplicate --database /path/x.db --report /path/report.json` | Override the database or deduplication report path. |
 | `uv run ei extract --limit 5` | Extract a small canonical-message sample and write `outputs/entity_extraction_report.json`. |
 | `uv run ei extract` | Extract entities from every canonical message after deduplication. Requires `EI_LLM_API_KEY`. |
+| `uv run ei resolve-entities` | Score likely entity pairs conservatively and write `outputs/entity_resolution_report.json`. |
+| `uv run ei resolve-entities --suggest-with-llm` | Explicitly request optional suggestions for review-required pairs; sends names and aliases to the configured provider, never auto-merges from its suggestion. |
+| `uv run ei decide-entity CANDIDATE_ID --outcome DISTINCT --decided-by "Reviewer" --rationale "Different people"` | Record a human decision; use `AUTO_MERGE` to merge after review. |
 | `uv run python scripts/init_db.py` | Same as `ei init-db`. |
 | `uv run pytest` | Run the tests. |
 | `uv run ruff check . && uv run mypy` | Lint and type-check. |
@@ -65,6 +67,15 @@ variable or by `.env`. Shell variables take precedence over `.env`.
 | `EI_LLM_OUTPUT_COST_PER_MILLION` | none | Optional output token price in USD; set with input price |
 
 Relative paths are resolved against the project root, not the current directory.
+
+Entity resolution auto-merges only compatible entities with an exact normalized email
+match. Exact name/alias, organization-domain, and fuzzy-name signals remain review-only;
+name similarity by itself is never enough to merge. Use the `decide_entity_resolution`
+service API or `ei decide-entity` command to record a human `AUTO_MERGE` or `DISTINCT` decision. Merges are logical
+redirects: original entities, aliases, assertions, and relationships remain stored, and
+merge reversals append audit events. Common-name ambiguity, shared mailboxes, aliases not
+present in the source data, and stale or reassigned email addresses still require human
+judgment; the resolver cannot establish identity from those signals alone.
 
 ## Layout
 

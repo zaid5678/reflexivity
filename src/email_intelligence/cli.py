@@ -14,6 +14,8 @@ from email_intelligence.core.config import Settings, load_settings
 from email_intelligence.core.errors import ConfigError, EmailIntelligenceError
 from email_intelligence.core.logging_config import configure_logging
 from email_intelligence.deduplication.service import deduplicate_repository
+from email_intelligence.entities.providers import OpenAICompatibleResolutionSuggestionProvider
+from email_intelligence.entities.resolution import decide_entity_resolution, resolve_entities
 from email_intelligence.extraction.providers import (
     EntityExtractionProvider,
     MockProvider,
@@ -21,6 +23,7 @@ from email_intelligence.extraction.providers import (
 )
 from email_intelligence.extraction.service import extract_canonical_entities
 from email_intelligence.ingestion.pipeline import ingest_and_parse, report_json
+from email_intelligence.models.common import ResolutionOutcome
 from email_intelligence.storage.database import initialise_database, list_tables, open_database
 from email_intelligence.storage.repository import Repository
 
@@ -166,11 +169,80 @@ def _cmd_extract_entities(settings: Settings, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _cmd_resolve_entities(settings: Settings, args: argparse.Namespace) -> int:
+    database_path: Path = (
+        args.database.expanduser().resolve() if args.database else settings.database_path
+    )
+    report_path: Path = (
+        args.report.expanduser().resolve()
+        if args.report
+        else settings.outputs_dir / "entity_resolution_report.json"
+    )
+    suggestion_provider = None
+    if args.suggest_with_llm:
+        if settings.llm_provider != "openai-compatible":
+            raise ConfigError(
+                "Entity-resolution suggestions require EI_LLM_PROVIDER=openai-compatible."
+            )
+        suggestion_provider = OpenAICompatibleResolutionSuggestionProvider(
+            api_key=settings.require_llm_api_key(),
+            model=settings.llm_model,
+            endpoint=settings.llm_endpoint,
+            input_cost_per_million=settings.llm_input_cost_per_million,
+            output_cost_per_million=settings.llm_output_cost_per_million,
+        )
+
+    with open_database(database_path) as connection:
+        initialise_database(connection)
+        report = resolve_entities(
+            Repository(connection),
+            suggestion_provider=suggestion_provider,
+        )
+
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(report.model_dump_json(indent=2) + "\n", encoding="utf-8")
+    print(f"Entities discovered: {report.entities_discovered}")
+    print(f"Candidate pairs: {len(report.candidates)}")
+    print(f"Automatically resolved: {len(report.automatically_resolved)}")
+    print(f"Potential duplicates: {len(report.potential_duplicates)}")
+    print(f"Ambiguous matches: {len(report.ambiguous_matches)}")
+    print(f"Confirmed distinct pairs: {len(report.confirmed_distinct_entities)}")
+    print(f"Merge events created: {report.merge_events_created}")
+    print(f"LLM suggestions requested: {report.llm_suggestions_requested}")
+    print(f"LLM suggestion failures: {len(report.llm_suggestion_failures)}")
+    print(f"Entity resolution report: {report_path}")
+    return EXIT_OK
+
+
+def _cmd_decide_entity_resolution(settings: Settings, args: argparse.Namespace) -> int:
+    database_path: Path = (
+        args.database.expanduser().resolve() if args.database else settings.database_path
+    )
+    with open_database(database_path) as connection:
+        initialise_database(connection)
+        try:
+            decision = decide_entity_resolution(
+                Repository(connection),
+                candidate_id=args.candidate_id,
+                outcome=ResolutionOutcome(args.outcome),
+                decided_by=args.decided_by,
+                rationale=args.rationale,
+            )
+        except (KeyError, ValueError) as exc:
+            raise ConfigError(str(exc)) from exc
+    print(f"Decision recorded: {decision.outcome.value}")
+    print(f"Candidate: {decision.candidate_id}")
+    print(f"Decided by: {decision.decided_by}")
+    return EXIT_OK
+
+
 COMMANDS: dict[str, Command] = {
     "init-db": _cmd_init_db,
     "parse": _cmd_parse_corpus,
     "deduplicate": _cmd_deduplicate,
     "extract": _cmd_extract_entities,
+    "resolve-entities": _cmd_resolve_entities,
+    "decide-entity": _cmd_decide_entity_resolution,
 }
 
 
@@ -210,6 +282,34 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         help="Process only the first N canonical messages (recommended for a sample run).",
     )
+    resolve = sub.add_parser(
+        "resolve-entities",
+        help="Match entities conservatively and write a human-review report.",
+    )
+    resolve.add_argument("--database", type=Path, help="SQLite database file.")
+    resolve.add_argument(
+        "--report",
+        type=Path,
+        help="Entity resolution report JSON output path.",
+    )
+    resolve.add_argument(
+        "--suggest-with-llm",
+        action="store_true",
+        help="Explicitly request optional suggestions for review-required pairs.",
+    )
+    decide = sub.add_parser(
+        "decide-entity",
+        help="Record a human merge or distinct decision for a resolution candidate.",
+    )
+    decide.add_argument("candidate_id", help="Candidate ID from the resolution report.")
+    decide.add_argument(
+        "--outcome",
+        required=True,
+        choices=(ResolutionOutcome.AUTO_MERGE.value, ResolutionOutcome.DISTINCT.value),
+    )
+    decide.add_argument("--decided-by", required=True, help="Reviewer name or identifier.")
+    decide.add_argument("--rationale", required=True, help="Reason for the human decision.")
+    decide.add_argument("--database", type=Path, help="SQLite database file.")
     return parser
 
 
