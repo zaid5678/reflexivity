@@ -14,6 +14,12 @@ from email_intelligence.core.config import Settings, load_settings
 from email_intelligence.core.errors import ConfigError, EmailIntelligenceError
 from email_intelligence.core.logging_config import configure_logging
 from email_intelligence.deduplication.service import deduplicate_repository
+from email_intelligence.extraction.providers import (
+    EntityExtractionProvider,
+    MockProvider,
+    OpenAICompatibleProvider,
+)
+from email_intelligence.extraction.service import extract_canonical_entities
 from email_intelligence.ingestion.pipeline import ingest_and_parse, report_json
 from email_intelligence.storage.database import initialise_database, list_tables, open_database
 from email_intelligence.storage.repository import Repository
@@ -112,10 +118,59 @@ def _cmd_deduplicate(settings: Settings, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _cmd_extract_entities(settings: Settings, args: argparse.Namespace) -> int:
+    if args.limit is not None and args.limit < 1:
+        raise ConfigError("--limit must be at least one.")
+    provider_name = args.provider or settings.llm_provider
+    model = args.model or settings.llm_model
+    if provider_name == "mock":
+        provider: EntityExtractionProvider = MockProvider(model=model)
+    elif provider_name == "openai-compatible":
+        provider = OpenAICompatibleProvider(
+            api_key=settings.require_llm_api_key(),
+            model=model,
+            endpoint=settings.llm_endpoint,
+            input_cost_per_million=settings.llm_input_cost_per_million,
+            output_cost_per_million=settings.llm_output_cost_per_million,
+        )
+    else:
+        raise ConfigError(f"Unsupported entity extraction provider: {provider_name}")
+
+    database_path: Path = (
+        args.database.expanduser().resolve() if args.database else settings.database_path
+    )
+    report_path: Path = (
+        args.report.expanduser().resolve()
+        if args.report
+        else settings.outputs_dir / "entity_extraction_report.json"
+    )
+    with open_database(database_path) as connection:
+        initialise_database(connection)
+        report = extract_canonical_entities(
+            Repository(connection),
+            provider,
+            limit=args.limit,
+        )
+
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(report.model_dump_json(indent=2) + "\n", encoding="utf-8")
+    print(f"Original documents: {report.original_documents}")
+    print(f"Canonical messages: {report.canonical_messages}")
+    print(f"Messages processed: {report.processed_messages}")
+    print(f"Cache hits: {report.cache_hits}")
+    print(f"Entities extracted: {report.entities_extracted}")
+    print(f"Failed messages: {report.failed_messages}")
+    print(f"Provider/model: {report.provider}/{report.model}")
+    print(f"Sample mode: {report.sample_mode}")
+    print(f"Extraction report: {report_path}")
+    return EXIT_OK
+
+
 COMMANDS: dict[str, Command] = {
     "init-db": _cmd_init_db,
     "parse": _cmd_parse_corpus,
     "deduplicate": _cmd_deduplicate,
+    "extract": _cmd_extract_entities,
 }
 
 
@@ -142,6 +197,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     deduplicate.add_argument("--database", type=Path, help="SQLite database file.")
     deduplicate.add_argument("--report", type=Path, help="Deduplication report JSON output path.")
+    extract = sub.add_parser(
+        "extract",
+        help="Extract source-grounded entities once per canonical message.",
+    )
+    extract.add_argument("--database", type=Path, help="SQLite database file.")
+    extract.add_argument("--report", type=Path, help="Entity extraction report JSON output path.")
+    extract.add_argument("--provider", choices=("openai-compatible", "mock"))
+    extract.add_argument("--model", help="Override EI_LLM_MODEL for this run.")
+    extract.add_argument(
+        "--limit",
+        type=int,
+        help="Process only the first N canonical messages (recommended for a sample run).",
+    )
     return parser
 
 
@@ -155,6 +223,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     configure_logging(settings.log_level, settings.log_format)
     try:
         return COMMANDS[args.command](settings, args)
+    except ConfigError as exc:
+        print(f"Configuration error: {exc}", file=sys.stderr)
+        return EXIT_CONFIG
     except EmailIntelligenceError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return EXIT_ERROR

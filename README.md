@@ -6,7 +6,8 @@ knowledge graph in which every fact links back to the exact source text it came 
 Current status: **ingestion, parsing, and deterministic deduplication**: source-preserving
 document loading, multi-message parsing, normalized headers, quoted/forwarded-message
 segmentation, confidence reporting, relational SQLite persistence, and conservative
-message matching are implemented. Extraction and querying are not implemented. See
+message matching are implemented. Structured entity extraction is available through a
+replaceable provider interface; graph extraction and querying are not implemented. See
 [ARCHITECTURE.md](ARCHITECTURE.md) for schema and parsing decisions.
 
 ## Requirements
@@ -36,6 +37,8 @@ Without uv: `python3 -m venv .venv && source .venv/bin/activate && pip install -
 | `uv run ei parse --corpus /path/to/corpus --report /path/report.json` | Override the corpus or report path. |
 | `uv run ei deduplicate` | Match persisted message occurrences; write `outputs/deduplication_report.json`. |
 | `uv run ei deduplicate --database /path/x.db --report /path/report.json` | Override the database or deduplication report path. |
+| `uv run ei extract --limit 5` | Extract a small canonical-message sample and write `outputs/entity_extraction_report.json`. |
+| `uv run ei extract` | Extract entities from every canonical message after deduplication. Requires `EI_LLM_API_KEY`. |
 | `uv run python scripts/init_db.py` | Same as `ei init-db`. |
 | `uv run pytest` | Run the tests. |
 | `uv run ruff check . && uv run mypy` | Lint and type-check. |
@@ -54,7 +57,12 @@ variable or by `.env`. Shell variables take precedence over `.env`.
 | `EI_LOG_FORMAT` | `text` | `text` or `json` (one JSON object per line) |
 | `EI_CONFIG_FILE` | `config/settings.toml` | Alternative settings file |
 | `EI_PROJECT_ROOT` | auto-detected | Needed only when running from outside the project |
-| `EI_LLM_API_KEY` | none | LLM API key (not used yet). Environment or `.env` only; refused in TOML |
+| `EI_LLM_API_KEY` | none | Provider API key. Environment or `.env` only; refused in TOML |
+| `EI_LLM_PROVIDER` | `openai-compatible` | `openai-compatible` or `mock` |
+| `EI_LLM_MODEL` | `gpt-4o-mini` | Model name for the configured provider |
+| `EI_LLM_ENDPOINT` | OpenAI chat completions URL | OpenAI-compatible structured-output endpoint |
+| `EI_LLM_INPUT_COST_PER_MILLION` | none | Optional input token price in USD; set with output price |
+| `EI_LLM_OUTPUT_COST_PER_MILLION` | none | Optional output token price in USD; set with input price |
 
 Relative paths are resolved against the project root, not the current directory.
 

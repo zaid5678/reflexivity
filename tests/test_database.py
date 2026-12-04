@@ -32,6 +32,7 @@ def test_initialise_creates_schema_and_is_idempotent(tmp_path: Path) -> None:
             "0003_parsed_message_headers",
             "0004_thread_segmentation",
             "0005_message_deduplication",
+            "0006_entity_extraction",
         ]
         assert initialise_database(conn) == []
         assert list_tables(conn) == [
@@ -39,7 +40,9 @@ def test_initialise_creates_schema_and_is_idempotent(tmp_path: Path) -> None:
             "assertions",
             "entities",
             "entity_aliases",
+            "entity_extractions",
             "evidence",
+            "extracted_entity_mentions",
             "message_addresses",
             "message_canonicalizations",
             "message_duplicate_candidates",
@@ -85,6 +88,7 @@ def test_failed_migration_rolls_back_completely(tmp_path: Path) -> None:
             "0003_parsed_message_headers",
             "0004_thread_segmentation",
             "0005_message_deduplication",
+            "0006_entity_extraction",
         ]
         assert not conn.in_transaction
 

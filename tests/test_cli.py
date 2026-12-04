@@ -108,3 +108,41 @@ def test_deduplicate_command_writes_report(
     report = json.loads(report_path.read_text(encoding="utf-8"))
     assert report["original_documents"] == 0
     assert report["extracted_message_occurrences"] == 0
+
+
+def test_extract_command_can_run_network_free_sample(
+    project: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("EI_PROJECT_ROOT", str(project))
+    report_path = tmp_path / "entity-report.json"
+    assert main(
+        [
+            "extract",
+            "--provider",
+            "mock",
+            "--limit",
+            "1",
+            "--database",
+            str(tmp_path / "entities.db"),
+            "--report",
+            str(report_path),
+        ]
+    ) == EXIT_OK
+    assert "Sample mode: True" in capsys.readouterr().out
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert report["provider"] == "mock"
+    assert report["sample_mode"] is True
+    assert report["canonical_messages"] == 0
+
+
+def test_extract_openai_provider_requires_key_without_making_a_call(
+    project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("EI_PROJECT_ROOT", str(project))
+    assert main(["extract"]) == EXIT_CONFIG
+    assert "EI_LLM_API_KEY is not set" in capsys.readouterr().err

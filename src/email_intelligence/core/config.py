@@ -21,6 +21,7 @@ import os
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Literal
 
@@ -58,6 +59,11 @@ ENV_OVERRIDES: dict[str, tuple[str, str]] = {
 ENV_PROJECT_ROOT = "EI_PROJECT_ROOT"
 ENV_CONFIG_FILE = "EI_CONFIG_FILE"
 ENV_LLM_API_KEY = "EI_LLM_API_KEY"
+ENV_LLM_PROVIDER = "EI_LLM_PROVIDER"
+ENV_LLM_MODEL = "EI_LLM_MODEL"
+ENV_LLM_ENDPOINT = "EI_LLM_ENDPOINT"
+ENV_LLM_INPUT_COST = "EI_LLM_INPUT_COST_PER_MILLION"
+ENV_LLM_OUTPUT_COST = "EI_LLM_OUTPUT_COST_PER_MILLION"
 
 _SECRET_HINTS = ("api_key", "apikey", "secret", "token", "password")
 
@@ -89,6 +95,11 @@ class Settings:
     log_level: str
     log_format: LogFormat
     llm_api_key: Secret | None = None
+    llm_provider: str = "openai-compatible"
+    llm_model: str = "gpt-4o-mini"
+    llm_endpoint: str = "https://api.openai.com/v1/chat/completions"
+    llm_input_cost_per_million: Decimal | None = None
+    llm_output_cost_per_million: Decimal | None = None
 
     def require_corpus_dir(self) -> Path:
         if not self.corpus_dir.is_dir():
@@ -135,6 +146,22 @@ def load_settings(
             values[section][key] = env[var].strip()
 
     api_key = env.get(ENV_LLM_API_KEY, "").strip()
+    llm_provider = env.get(ENV_LLM_PROVIDER, "openai-compatible").strip()
+    if llm_provider not in {"openai-compatible", "mock"}:
+        raise ConfigError(f"{ENV_LLM_PROVIDER} must be 'openai-compatible' or 'mock'.")
+    llm_model = env.get(ENV_LLM_MODEL, "gpt-4o-mini").strip()
+    llm_endpoint = env.get(
+        ENV_LLM_ENDPOINT,
+        "https://api.openai.com/v1/chat/completions",
+    ).strip()
+    if not llm_model or not llm_endpoint:
+        raise ConfigError(f"{ENV_LLM_MODEL} and {ENV_LLM_ENDPOINT} must not be blank.")
+    input_cost = _optional_decimal(env, ENV_LLM_INPUT_COST)
+    output_cost = _optional_decimal(env, ENV_LLM_OUTPUT_COST)
+    if (input_cost is None) != (output_cost is None):
+        raise ConfigError(
+            f"Set both {ENV_LLM_INPUT_COST} and {ENV_LLM_OUTPUT_COST}, or neither."
+        )
     return Settings(
         project_root=root,
         config_file=config_file,
@@ -144,6 +171,11 @@ def load_settings(
         log_level=_validate_log_level(values["logging"]["level"]),
         log_format=_validate_log_format(values["logging"]["format"]),
         llm_api_key=Secret(api_key) if api_key else None,
+        llm_provider=llm_provider,
+        llm_model=llm_model,
+        llm_endpoint=llm_endpoint,
+        llm_input_cost_per_million=input_cost,
+        llm_output_cost_per_million=output_cost,
     )
 
 
@@ -240,6 +272,19 @@ def _merge_file_values(
 def _resolve_path(value: str, root: Path) -> Path:
     path = Path(value).expanduser()
     return (path if path.is_absolute() else root / path).resolve()
+
+
+def _optional_decimal(environ: Mapping[str, str], name: str) -> Decimal | None:
+    value = environ.get(name, "").strip()
+    if not value:
+        return None
+    try:
+        parsed = Decimal(value)
+    except InvalidOperation as exc:
+        raise ConfigError(f"{name} must be a non-negative decimal.") from exc
+    if not parsed.is_finite() or parsed < 0:
+        raise ConfigError(f"{name} must be a non-negative decimal.")
+    return parsed
 
 
 def _validate_log_level(value: str) -> str:

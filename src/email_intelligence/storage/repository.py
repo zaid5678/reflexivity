@@ -15,6 +15,7 @@ from email_intelligence.deduplication.models import (
     CanonicalAssignment,
     DuplicateCandidate,
 )
+from email_intelligence.extraction.models import EntityExtractionOutput, EntityMention
 from email_intelligence.models import (
     Action,
     Assertion,
@@ -407,6 +408,113 @@ class Repository:
                 raise RuntimeError("A message disappeared while listing stored messages.")
             messages.append(message)
         return messages
+
+    def list_canonical_messages(self, *, limit: int | None = None) -> list[Message]:
+        """Return one message occurrence per persisted canonical-message group."""
+        query = """
+            SELECT message_id
+            FROM message_canonicalizations
+            WHERE message_id = canonical_message_id
+            ORDER BY message_id
+        """
+        parameters: tuple[int, ...] = ()
+        if limit is not None:
+            if limit < 1:
+                raise ValueError("limit must be at least one")
+            query += " LIMIT ?"
+            parameters = (limit,)
+        rows = self._connection.execute(query, parameters)
+        messages: list[Message] = []
+        for row in rows:
+            message = self.get_message(row["message_id"])
+            if message is None:
+                raise RuntimeError("A canonical message disappeared while listing messages.")
+            messages.append(message)
+        return messages
+
+    def get_cached_entity_extraction(self, cache_key: str) -> dict[str, str] | None:
+        row = self._connection.execute(
+            """
+            SELECT extraction_id, canonical_message_id, provider, model,
+                   input_hash, result_json
+            FROM entity_extractions WHERE cache_key = ?
+            """,
+            (cache_key,),
+        ).fetchone()
+        return dict(row) if row is not None else None
+
+    def add_entity_extraction(
+        self,
+        *,
+        extraction_id: str,
+        cache_key: str,
+        message: Message,
+        provider: str,
+        model: str,
+        input_hash: str,
+        output: EntityExtractionOutput,
+        mentions: list[EntityMention],
+        created_at: str,
+    ) -> None:
+        """Persist a validated extraction and its source-grounded mentions."""
+        if any(
+            mention.message_id != message.message_id
+            or mention.document_id != message.document_id
+            or message.body[mention.character_start : mention.character_end]
+            != mention.source_quote
+            for mention in mentions
+        ):
+            raise ValueError("entity mentions must match the canonical message source")
+        with _atomic_write(self._connection):
+            cursor = self._connection.execute(
+                """
+                INSERT INTO entity_extractions (
+                    extraction_id, cache_key, canonical_message_id, provider, model,
+                    input_hash, result_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(cache_key) DO NOTHING
+                """,
+                (
+                    extraction_id,
+                    cache_key,
+                    message.message_id,
+                    provider,
+                    model,
+                    input_hash,
+                    output.model_dump_json(),
+                    created_at,
+                ),
+            )
+            if cursor.rowcount == 0:
+                return
+            self._connection.executemany(
+                """
+                INSERT INTO extracted_entity_mentions (
+                    mention_id, extraction_id, canonical_message_id, message_id,
+                    document_id, mentioned_name, entity_type, alternative_types_json,
+                    source_quote, character_start, character_end,
+                    extraction_confidence, contextual_information
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                [
+                    (
+                        mention.mention_id,
+                        extraction_id,
+                        message.message_id,
+                        mention.message_id,
+                        mention.document_id,
+                        mention.mentioned_name,
+                        mention.entity_type,
+                        json.dumps(mention.alternative_types, separators=(",", ":")),
+                        mention.source_quote,
+                        mention.character_start,
+                        mention.character_end,
+                        mention.extraction_confidence,
+                        mention.contextual_information,
+                    )
+                    for mention in mentions
+                ],
+            )
 
     def replace_deduplication(
         self,

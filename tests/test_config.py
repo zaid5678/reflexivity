@@ -54,6 +54,41 @@ def test_missing_api_key_explains_how_to_set_it(project: Path) -> None:
         s.require_llm_api_key()
 
 
+def test_llm_provider_model_endpoint_and_prices_are_configurable(project: Path) -> None:
+    settings = load_settings(
+        environ={
+            "EI_LLM_PROVIDER": "openai-compatible",
+            "EI_LLM_MODEL": "test-model",
+            "EI_LLM_ENDPOINT": "https://provider.example/v1/chat/completions",
+            "EI_LLM_INPUT_COST_PER_MILLION": "1.25",
+            "EI_LLM_OUTPUT_COST_PER_MILLION": "5.5",
+        },
+        project_root=project,
+    )
+
+    assert settings.llm_provider == "openai-compatible"
+    assert settings.llm_model == "test-model"
+    assert settings.llm_endpoint == "https://provider.example/v1/chat/completions"
+    assert str(settings.llm_input_cost_per_million) == "1.25"
+    assert str(settings.llm_output_cost_per_million) == "5.5"
+
+
+def test_invalid_llm_price_configuration_is_rejected(project: Path) -> None:
+    with pytest.raises(ConfigError, match="Set both EI_LLM_INPUT_COST_PER_MILLION"):
+        load_settings(
+            environ={"EI_LLM_INPUT_COST_PER_MILLION": "1"},
+            project_root=project,
+        )
+    with pytest.raises(ConfigError, match="must be a non-negative decimal"):
+        load_settings(
+            environ={
+                "EI_LLM_INPUT_COST_PER_MILLION": "-1",
+                "EI_LLM_OUTPUT_COST_PER_MILLION": "2",
+            },
+            project_root=project,
+        )
+
+
 def test_secret_in_toml_is_rejected(project: Path) -> None:
     write_settings(project, '[llm]\napi_key = "sk-oops"\n')
     with pytest.raises(ConfigError, match="looks like a secret"):

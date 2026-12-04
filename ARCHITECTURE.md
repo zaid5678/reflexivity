@@ -63,7 +63,7 @@ evaluation measures the stages against reviewed fixtures
 | `evidence` | Verify and render document character spans. |
 | `deduplication` | Group exact/near-duplicate candidates without discarding source messages. |
 | `entities` | Resolve names and addresses while retaining alias evidence and ambiguity. |
-| `extraction` | Produce evidence-linked claims. LLM extraction is not implemented. |
+| `extraction` | Extract structured, source-grounded entity mentions once per canonical message through a replaceable provider. |
 | `graph`, `reasoning`, `querying` | Build graph data, derive cited conclusions, and answer with evidence. |
 | `evaluation` | Track parsing, resolution, extraction, and answer quality. |
 | `cli.py` | Thin command interface; delegates work to the modules above. |
@@ -79,6 +79,8 @@ message-to-message and document-to-message edges.
 Migration `0005_message_deduplication` stores a canonical-message assignment for every
 extracted occurrence and an audit row for every duplicate candidate. Canonicalization
 never deletes or rewrites source documents or message occurrences.
+Migration `0006_entity_extraction` stores cached canonical-message extraction results
+and distinct, source-linked entity mention records without resolving or merging entities.
 
 ## Deduplication
 
@@ -92,6 +94,25 @@ Canonical selection prefers a standalone occurrence with more populated headers 
 longer body, then uses its stable message ID as a deterministic tie-breaker. All
 occurrences and source documents remain available; review candidates retain independent
 canonical assignments until reviewed.
+
+## Structured entity extraction
+
+Run `ei extract --limit 5` for a small sample or `ei extract` for all canonical messages
+after `ei deduplicate`. Extraction submits only each canonical message body, not its
+headers, so CC recipients cannot be used to infer people or identities. Output is
+validated with Pydantic; each entity mention's verbatim quote and exclusive Unicode
+character offsets must match the source body exactly. The extracted mention remains
+separate from the entity-resolution tables; this stage does not merge entities.
+
+Providers implement `EntityExtractionProvider`; an OpenAI-compatible structured-output
+adapter and a network-free `MockProvider` are supplied. Prompt text is maintained in
+`src/email_intelligence/extraction/prompts/entity_extraction.txt`. The service retries
+transient provider and output-validation failures, stores a prompt/model/content-keyed
+cache, and reuses cached output on repeat runs. Each remote attempt is recorded in
+`model_calls` with provider/model, token counts, run ID and estimated cost when token
+prices are configured. Never put API keys in TOML or source control. The historical
+email corpus is sensitive; run a remote provider only when its data handling is
+appropriate for the corpus.
 
 ## Ingestion and parsing
 
