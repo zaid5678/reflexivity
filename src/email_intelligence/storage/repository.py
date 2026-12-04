@@ -11,6 +11,10 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Any
 
+from email_intelligence.deduplication.models import (
+    CanonicalAssignment,
+    DuplicateCandidate,
+)
 from email_intelligence.models import (
     Action,
     Assertion,
@@ -110,6 +114,10 @@ class Repository:
             ingested_at=row["ingested_at"],
             metadata=json.loads(row["metadata_json"]),
         )
+
+    def count_documents(self) -> int:
+        row = self._connection.execute("SELECT count(*) FROM source_documents").fetchone()
+        return int(row[0])
 
     def add_message(self, message: Message) -> None:
         with _atomic_write(self._connection):
@@ -386,6 +394,85 @@ class Repository:
             message_type=row["message_type"],
             processing_status=row["processing_status"],
         )
+
+    def list_messages(self) -> list[Message]:
+        """Return all message occurrences in deterministic ID order."""
+        message_ids = self._connection.execute(
+            "SELECT message_id FROM messages ORDER BY message_id"
+        )
+        messages: list[Message] = []
+        for row in message_ids:
+            message = self.get_message(row["message_id"])
+            if message is None:
+                raise RuntimeError("A message disappeared while listing stored messages.")
+            messages.append(message)
+        return messages
+
+    def replace_deduplication(
+        self,
+        assignments: list[CanonicalAssignment],
+        candidates: list[DuplicateCandidate],
+    ) -> None:
+        """Replace derived canonical links and candidate matches atomically."""
+        assignment_ids = {assignment.message_id for assignment in assignments}
+        if any(
+            assignment.canonical_message_id not in assignment_ids
+            for assignment in assignments
+        ):
+            raise ValueError("each canonical message must have a canonical assignment")
+        if any(
+            candidate.message_id >= candidate.matched_message_id
+            for candidate in candidates
+        ):
+            raise ValueError("duplicate candidate message IDs must be in sorted order")
+        with _atomic_write(self._connection):
+            self._connection.execute("DELETE FROM message_duplicate_candidates")
+            self._connection.execute("DELETE FROM message_canonicalizations")
+            self._connection.executemany(
+                """
+                INSERT INTO message_canonicalizations (
+                    message_id, canonical_message_id, matching_strategy,
+                    confidence, automatically_merged
+                ) VALUES (?, ?, ?, ?, ?)
+                """,
+                [
+                    (
+                        assignment.message_id,
+                        assignment.canonical_message_id,
+                        (
+                            assignment.matching_strategy.value
+                            if assignment.matching_strategy is not None
+                            else None
+                        ),
+                        assignment.confidence,
+                        int(assignment.automatically_merged),
+                    )
+                    for assignment in assignments
+                ],
+            )
+            self._connection.executemany(
+                """
+                INSERT INTO message_duplicate_candidates (
+                    candidate_id, message_id, document_id, matched_message_id,
+                    matched_document_id, matching_strategy, confidence,
+                    canonical_message_id, automatically_merged
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                [
+                    (
+                        candidate.candidate_id,
+                        candidate.message_id,
+                        candidate.document_id,
+                        candidate.matched_message_id,
+                        candidate.matched_document_id,
+                        candidate.matching_strategy.value,
+                        candidate.confidence,
+                        candidate.canonical_message_id,
+                        int(candidate.automatically_merged),
+                    )
+                    for candidate in candidates
+                ],
+            )
 
     def add_entity(self, entity: Entity) -> None:
         with _atomic_write(self._connection):

@@ -81,3 +81,30 @@ def test_parse_command_persists_and_writes_report(
     assert report["documents_discovered"] == 1
     assert report["messages_discovered"] == 1
     assert report["examples"][0]["source_path"] == "example_inbox_1"
+
+
+def test_deduplicate_command_writes_report(
+    project: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("EI_PROJECT_ROOT", str(project))
+    report_path = tmp_path / "deduplication.json"
+
+    assert main(
+        [
+            "deduplicate",
+            "--database",
+            str(tmp_path / "messages.db"),
+            "--report",
+            str(report_path),
+        ]
+    ) == EXIT_OK
+
+    out = capsys.readouterr().out
+    assert "Original documents: 0" in out
+    assert "Unique canonical messages: 0" in out
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert report["original_documents"] == 0
+    assert report["extracted_message_occurrences"] == 0

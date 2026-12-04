@@ -30,6 +30,9 @@ Important observed edge cases:
   alternate sent-date fields, and forwarding markers.
 - Quoted replies can be embedded in the body, and malformed recipient lists can
   contain empty entries.
+- A historical message can occur as a standalone message and as a quoted/forwarded
+  segment in another source document. Preserve these as separate occurrences and link
+  them to a canonical record only when identity signals are sufficiently strong.
 - Display names and addresses are inconsistent or ambiguous; do not merge people
   by display name alone, and retain the original observed strings.
 - Attachment wording is common, but attachment bytes are not separate corpus files.
@@ -73,6 +76,22 @@ adds original RFC message IDs and raw dates to messages and stores normalized ad
 details as role-specific rows. Migration `0004_thread_segmentation` stores separate
 authored/quoted bodies and confidence on messages, plus typed, source-linked
 message-to-message and document-to-message edges.
+Migration `0005_message_deduplication` stores a canonical-message assignment for every
+extracted occurrence and an audit row for every duplicate candidate. Canonicalization
+never deletes or rewrites source documents or message occurrences.
+
+## Deduplication
+
+Run `ei deduplicate` after parsing to recompute stable canonical assignments and write
+`outputs/deduplication_report.json`. Exact normalized Message-ID, normalized full-message
+hash, and exact normalized body plus sender/subject/date are automatic matches. Similar
+bodies are only flagged for review: near-duplicate candidates require matching sender,
+normalized subject, and sent date, a body length of at least 100 characters, and a
+normalized body similarity of at least 0.97. Body similarity alone never merges records.
+Canonical selection prefers a standalone occurrence with more populated headers and a
+longer body, then uses its stable message ID as a deterministic tie-breaker. All
+occurrences and source documents remain available; review candidates retain independent
+canonical assignments until reviewed.
 
 ## Ingestion and parsing
 

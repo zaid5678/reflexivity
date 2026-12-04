@@ -13,6 +13,7 @@ from email_intelligence import __version__
 from email_intelligence.core.config import Settings, load_settings
 from email_intelligence.core.errors import ConfigError, EmailIntelligenceError
 from email_intelligence.core.logging_config import configure_logging
+from email_intelligence.deduplication.service import deduplicate_repository
 from email_intelligence.ingestion.pipeline import ingest_and_parse, report_json
 from email_intelligence.storage.database import initialise_database, list_tables, open_database
 from email_intelligence.storage.repository import Repository
@@ -86,9 +87,35 @@ def _cmd_parse_corpus(settings: Settings, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _cmd_deduplicate(settings: Settings, args: argparse.Namespace) -> int:
+    database_path: Path = (
+        args.database.expanduser().resolve() if args.database else settings.database_path
+    )
+    report_path: Path = (
+        args.report.expanduser().resolve()
+        if args.report
+        else settings.outputs_dir / "deduplication_report.json"
+    )
+    with open_database(database_path) as connection:
+        initialise_database(connection)
+        report = deduplicate_repository(Repository(connection))
+
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(report.model_dump_json(indent=2) + "\n", encoding="utf-8")
+    print(f"Original documents: {report.original_documents}")
+    print(f"Extracted message occurrences: {report.extracted_message_occurrences}")
+    print(f"Unique canonical messages: {report.unique_canonical_messages}")
+    print(f"Duplicate occurrences: {report.duplicate_occurrences}")
+    print(f"Automatically merged occurrences: {report.automatically_merged_occurrences}")
+    print(f"Candidates flagged for review: {report.candidates_flagged_for_review}")
+    print(f"Deduplication report: {report_path}")
+    return EXIT_OK
+
+
 COMMANDS: dict[str, Command] = {
     "init-db": _cmd_init_db,
     "parse": _cmd_parse_corpus,
+    "deduplicate": _cmd_deduplicate,
 }
 
 
@@ -109,6 +136,12 @@ def build_parser() -> argparse.ArgumentParser:
     parse.add_argument("--corpus", type=Path, help="Corpus directory to parse.")
     parse.add_argument("--database", type=Path, help="SQLite database file.")
     parse.add_argument("--report", type=Path, help="Parsing report JSON output path.")
+    deduplicate = sub.add_parser(
+        "deduplicate",
+        help="Match duplicate message occurrences and write a provenance report.",
+    )
+    deduplicate.add_argument("--database", type=Path, help="SQLite database file.")
+    deduplicate.add_argument("--report", type=Path, help="Deduplication report JSON output path.")
     return parser
 
 
