@@ -1,6 +1,22 @@
-"""Graph: build the knowledge graph from resolved entities and extracted claims.
+from email_intelligence.graph.service import (
+    KnowledgeGraphExport,
+    KnowledgeGraphEdge,
+    KnowledgeGraphNode,
+    build_knowledge_graph,
+    export_knowledge_graph,
+    filter_relationships,
+    get_entity_neighbourhood,
+    get_temporal_assertions,
+)
 
-Owns: node/edge construction and export to outputs/knowledge_graph.json.
+__all__ = [
+    "KnowledgeGraphExport",
+    "KnowledgeGraphEdge",
+    "KnowledgeGraphNode",
+    "build_knowledge_graph",
+    "export_knowledge_graph",
+    "filter_relationships",
+    "get_entity_neighbourhood",
+    "get_temporal_assertions",
+]
 
-Not implemented yet.
-"""
