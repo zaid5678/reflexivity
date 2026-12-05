@@ -990,6 +990,13 @@ class Repository:
             extraction_confidence=row["extraction_confidence"],
             supersedes_assertion_id=row["supersedes_assertion_id"],
         )
+    def list_assertions_for_message(self, message_id: str) -> list[Assertion]:
+        rows = self._connection.execute(
+            "SELECT assertion_id FROM assertions WHERE source_message_id = ? ORDER BY assertion_id",
+            (message_id,),
+        ).fetchall()
+        return [self.get_assertion(row["assertion_id"]) for row in rows if self.get_assertion(row["assertion_id"]) is not None]  # type: ignore[misc]
+
 
     def add_relationship(self, relationship: Relationship) -> None:
         self._connection.execute(

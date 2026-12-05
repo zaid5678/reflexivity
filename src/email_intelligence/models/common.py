@@ -68,13 +68,19 @@ class AliasType(StrEnum):
 
 
 class EpistemicStatus(StrEnum):
+    FACT_REPORTED = "reported"
+    BELIEF = "believed"
+    ESTIMATE = "reported"
+    SUGGESTION = "reported"
+    PROPOSAL = "reported"
+    INSTRUCTION = "reported"
+    UNKNOWN = "unknown"
     ASSERTED = "asserted"
     REPORTED = "reported"
     BELIEVED = "believed"
     ALLEGED = "alleged"
     INFERRED = "inferred"
     HYPOTHETICAL = "hypothetical"
-    UNKNOWN = "unknown"
 
 
 class TemporalStatus(StrEnum):

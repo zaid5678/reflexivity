@@ -1,0 +1,21 @@
+Extract structured, evidence-backed assertions and relationships from the message body.
+
+For each unique canonical message, extract assertions with:
+- Subject entity name (must resolve or link to entities).
+- Predicate.
+- Object value OR target entity name.
+- Value qualifier (exact, approximate, rounded, range, unspecified).
+- Polarity (true for positive, false for negative).
+- Certainty (0.0 to 1.0).
+- Epistemic status (FACT_REPORTED, BELIEF, ESTIMATE, SUGGESTION, PROPOSAL, INSTRUCTION).
+- Temporal status (actual, proposed, planned, historical, estimated, unknown).
+- Action status (SUGGESTED, REQUESTED, ASSIGNED, IN_PROGRESS, COMPLETED, CANCELLED, DISPUTED, UNKNOWN).
+- Valid from / valid to dates where applicable.
+- Monetary amount, currency, and units where applicable.
+- Exact source quotation and character offsets (start and end).
+- Extraction confidence (0.0 to 1.0).
+- Supersedes assertion ID (if updating/superseding a prior claim).
+- Contextual information.
+
+Do not assume reported facts are independently verified unless supported.
+Every extracted assertion must have an exact quotation from the message body.
