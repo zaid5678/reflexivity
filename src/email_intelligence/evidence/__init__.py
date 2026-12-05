@@ -1,7 +1,14 @@
-"""Evidence: the shared model for citing source text.
+from email_intelligence.evidence.service import (
+    VerifiedAnswer,
+    VerifiedCitation,
+    VerifiedClaim,
+    validate_and_format_answer,
+)
 
-Owns: (document, character start, character end) spans, quote verification against
-the stored raw text, and evidence rendering for answers.
+__all__ = [
+    "VerifiedAnswer",
+    "VerifiedCitation",
+    "VerifiedClaim",
+    "validate_and_format_answer",
+]
 
-Not implemented yet.
-"""
