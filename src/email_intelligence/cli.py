@@ -14,6 +14,8 @@ from email_intelligence.core.config import Settings, load_settings
 from email_intelligence.core.errors import ConfigError, EmailIntelligenceError
 from email_intelligence.core.logging_config import configure_logging
 from email_intelligence.deduplication.service import deduplicate_repository
+from email_intelligence.querying import execute_query
+
 from email_intelligence.entities.providers import OpenAICompatibleResolutionSuggestionProvider
 from email_intelligence.entities.resolution import decide_entity_resolution, resolve_entities
 from email_intelligence.extraction.providers import (
@@ -234,6 +236,18 @@ def _cmd_decide_entity_resolution(settings: Settings, args: argparse.Namespace) 
     print(f"Candidate: {decision.candidate_id}")
     print(f"Decided by: {decision.decided_by}")
     return EXIT_OK
+def _cmd_query(settings: Settings, args: argparse.Namespace) -> int:
+    database_path: Path = (
+        args.database.expanduser().resolve() if args.database else settings.database_path
+    )
+    question: str = args.question
+    with open_database(database_path) as connection:
+        initialise_database(connection)
+        answer = execute_query(Repository(connection), question)
+
+    print(answer.model_dump_json(indent=2))
+    return EXIT_OK
+
 
 
 COMMANDS: dict[str, Command] = {
@@ -243,7 +257,9 @@ COMMANDS: dict[str, Command] = {
     "extract": _cmd_extract_entities,
     "resolve-entities": _cmd_resolve_entities,
     "decide-entity": _cmd_decide_entity_resolution,
+    "query": _cmd_query,
 }
+
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -310,6 +326,10 @@ def build_parser() -> argparse.ArgumentParser:
     decide.add_argument("--decided-by", required=True, help="Reviewer name or identifier.")
     decide.add_argument("--rationale", required=True, help="Reason for the human decision.")
     decide.add_argument("--database", type=Path, help="SQLite database file.")
+    query = sub.add_parser("query", help="Query the knowledge graph and message store with natural language.")
+    query.add_argument("question", help="Natural language question to ask.")
+    query.add_argument("--database", type=Path, help="SQLite database file.")
+
     return parser
 
 
