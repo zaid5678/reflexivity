@@ -1,0 +1,134 @@
+{
+  "version": 1,
+  "kind": "manual",
+  "message_id_scheme": "corpus filename (e.g. davshaw-b_inbox_293). The corpus contains no duplicate messages, so filename == canonical message ID.",
+  "verification_method": "Each finding was verified by reading the original corpus file for every listed source message ID. 'required' lists scoring keys: every inner group must be matched and any string within a group satisfies it (case-insensitive, whitespace-normalised substring match). Fact findings are matched against the answer's quoted evidence and attribution; conflict findings against the reported contradictions; gap findings against the reported information gaps. 'relevant_message_ids' is the set of messages that legitimately support an answer and is used for citation precision/recall. This file is evaluation data only and is never read by any answering engine.",
+  "questions": [
+    {
+      "question_id": "q1",
+      "expected_entities": [["Red Rock"], ["Station 4"], ["FERC"], ["Transwestern", "TW"]],
+      "relevant_message_ids": ["davshaw-b_inbox_293", "davshaw-b_inbox_315"],
+      "findings": [
+        {"finding_id": "q1-original-scope", "kind": "fact", "description": "Expansion was scheduled to replace existing units at Stations 1,2,3,4 with a new unit at each.", "required": [["replace the existing units"], ["new unit"]], "source_message_ids": ["davshaw-b_inbox_293"]},
+        {"finding_id": "q1-station4-removed", "kind": "fact", "description": "Marketing and Operations agreed to officially remove Station 4 from the expansion.", "required": [["remove station 4"]], "source_message_ids": ["davshaw-b_inbox_293"]},
+        {"finding_id": "q1-overhaul", "kind": "fact", "description": "Existing Station 4 units would be prepared (overhauled) to flow incremental 120 mmcf/d.", "required": [["overhaul"], ["120 mmcf/d"]], "source_message_ids": ["davshaw-b_inbox_293"]},
+        {"finding_id": "q1-reason-market", "kind": "fact", "description": "Reason: market conditions.", "required": [["market conditions"]], "source_message_ids": ["davshaw-b_inbox_293"]},
+        {"finding_id": "q1-ferc-extension", "kind": "fact", "description": "One-year FERC extension requested for Station 4 because capacity not fully contracted.", "required": [["one year extension"], ["haven't fully contracted", "not fully contracted"]], "source_message_ids": ["davshaw-b_inbox_315"]},
+        {"finding_id": "q1-gap-attachment", "kind": "gap", "description": "TWFERCExtension.doc attachment not in corpus.", "required": [["twfercextension.doc"]], "source_message_ids": ["davshaw-b_inbox_315"]}
+      ]
+    },
+    {
+      "question_id": "q2",
+      "expected_entities": [["Red Rock"], ["Station 1"], ["Station 2"], ["Station 3"], ["Oneok"]],
+      "relevant_message_ids": ["sutgate-t_inbox_757"],
+      "findings": [
+        {"finding_id": "q2-delay-12", "kind": "fact", "description": "Stations 1 and 2 delayed to June 15, 2002.", "required": [["june 15, 2002"]], "source_message_ids": ["sutgate-t_inbox_757"]},
+        {"finding_id": "q2-delay-3", "kind": "fact", "description": "Station 3 delayed to July 1, 2002.", "required": [["july 1, 2002"]], "source_message_ids": ["sutgate-t_inbox_757"]},
+        {"finding_id": "q2-mitigation-amendment", "kind": "fact", "description": "Mitigation: file an amendment requesting additional time to complete construction.", "required": [["amendment requesting additional time"]], "source_message_ids": ["sutgate-t_inbox_757"]},
+        {"finding_id": "q2-mitigation-existing-space", "kind": "fact", "description": "Mitigation: use existing capacity/space for the Oneok deal to avoid losing revenue.", "required": [["existing space for the oneok deal", "existing capacity"]], "source_message_ids": ["sutgate-t_inbox_757"]},
+        {"finding_id": "q2-order-one-year", "kind": "fact", "description": "CP01-115 requires facilities in service within one year of final order.", "required": [["within one year"], ["cp01-115"]], "source_message_ids": ["sutgate-t_inbox_757"]}
+      ]
+    },
+    {
+      "question_id": "q3",
+      "expected_entities": [["Richardson Products"], ["Transwestern"], ["Global Netting Agreement"]],
+      "relevant_message_ids": ["davshaw-b_inbox_118", "kinbert-l_inbox_199", "davshaw-b_inbox_125"],
+      "findings": [
+        {"finding_id": "q3-amount", "kind": "fact", "description": "Invoice due Dec 26 for $1,661,462.15.", "required": [["1,661,462.15"], ["december 26"]], "source_message_ids": ["davshaw-b_inbox_118"]},
+        {"finding_id": "q3-nonpayment", "kind": "fact", "description": "Richardson has not paid the $1,661,000 TW line pack sales invoice.", "required": [["has not paid"], ["line pack sales invoice"]], "source_message_ids": ["kinbert-l_inbox_199"]},
+        {"finding_id": "q3-reason-netting", "kind": "fact", "description": "Richardson claims a Global Netting Agreement with Corvane and is netting with ENA and EGL issues.", "required": [["global netting agreement"], ["ena and egl"]], "source_message_ids": ["kinbert-l_inbox_199"]},
+        {"finding_id": "q3-followup", "kind": "fact", "description": "Following up: Paul Corland, TK, Steve Lombury, Rick Zelby.", "required": [["paul corland"], ["steve lombury"]], "source_message_ids": ["kinbert-l_inbox_199"]},
+        {"finding_id": "q3-demand-letter", "kind": "fact", "description": "Draft demand letter demanding security or payment (SRCredit.doc).", "required": [["demanding security or payment"]], "source_message_ids": ["davshaw-b_inbox_118"]},
+        {"finding_id": "q3-gap-attachment", "kind": "gap", "description": "SRCredit.doc and Global Netting Agreement not in corpus.", "required": [["global netting agreement"], ["not in the corpus"]], "source_message_ids": ["davshaw-b_inbox_118"]}
+      ]
+    },
+    {
+      "question_id": "q4",
+      "expected_entities": [["Transwestern Pipeline"], ["Colorado Dept of Revenue"], ["La Plata facility"]],
+      "relevant_message_ids": ["sutgate-t_inbox_971"],
+      "findings": [
+        {"finding_id": "q4-pay-under-protest", "kind": "fact", "description": "Recommended paying the compressor fuel use assessment under protest to stop interest.", "required": [["compressor fuel use assessment"], ["under protest"]], "source_message_ids": ["sutgate-t_inbox_971"]},
+        {"finding_id": "q4-amount", "kind": "fact", "description": "Check to Colorado Dept of Revenue for $356,736.95.", "required": [["356,736.95"], ["colorado dept of revenue"]], "source_message_ids": ["sutgate-t_inbox_971"]},
+        {"finding_id": "q4-for", "kind": "fact", "description": "For Colorado sales & use tax on compressor fuel, Sept 1996 to July 2001.", "required": [["compressor fuel"], ["september 1996"]], "source_message_ids": ["sutgate-t_inbox_971"]},
+        {"finding_id": "q4-not-pay", "kind": "fact", "description": "Recommended NOT paying the sales tax assessment on the La Plata facility / compressor station purchase (~$1.3mm).", "required": [["do not recommend any payment"], ["la plata"]], "source_message_ids": ["sutgate-t_inbox_971"]}
+      ]
+    },
+    {
+      "question_id": "q5",
+      "expected_entities": [["MSN"], ["registered agent"], ["lawsuit"]],
+      "relevant_message_ids": ["crasey-m_inbox_58"],
+      "findings": [
+        {"finding_id": "q5-filed", "kind": "fact", "description": "Lawsuit filed at 11:06 a.m.", "required": [["lawsuit was filed"], ["11:06"]], "source_message_ids": ["crasey-m_inbox_58"]},
+        {"finding_id": "q5-serve", "kind": "fact", "description": "Still needed: formally serve MSN via citation on registered agent in Austin.", "required": [["formally served"], ["registered agent in austin"]], "source_message_ids": ["crasey-m_inbox_58"]},
+        {"finding_id": "q5-not-mention", "kind": "fact", "description": "Instructed not to mention the lawsuit to MSN until formal service accomplished.", "required": [["do not mention the lawsuit to msn"]], "source_message_ids": ["crasey-m_inbox_58"]}
+      ]
+    },
+    {
+      "question_id": "q6",
+      "expected_entities": [["Oneok #27607"], ["PPL#27649"], ["PPL#27641"], ["East of Thoreau"]],
+      "relevant_message_ids": ["sutgate-t_inbox_179"],
+      "findings": [
+        {"finding_id": "q6-oneok", "kind": "fact", "description": "Oneok #27607 receipt amended from East of Thoreau to Westar Ward.", "required": [["oneok #27607"], ["westar ward"]], "source_message_ids": ["sutgate-t_inbox_179"]},
+        {"finding_id": "q6-ppl27649", "kind": "fact", "description": "PPL#27649 amended from East of Thoreau to West Texas pool.", "required": [["ppl#27649"], ["west texas pool"]], "source_message_ids": ["sutgate-t_inbox_179"]},
+        {"finding_id": "q6-ppl27641", "kind": "fact", "description": "PPL#27641 amended to West Texas pool for 4265/d; balance 15735/d stays East of Thoreau.", "required": [["ppl#27641"], ["4265/d"]], "source_message_ids": ["sutgate-t_inbox_179"]},
+        {"finding_id": "q6-owner", "kind": "fact", "description": "Requested by this Friday; Michelle Kelhurst responsible.", "required": [["michelle kelhurst"], ["this friday"]], "source_message_ids": ["sutgate-t_inbox_179"]}
+      ]
+    },
+    {
+      "question_id": "q7",
+      "expected_entities": [["Transwestern"], ["USGT"], ["CPUC"], ["RP97-288-017"]],
+      "relevant_message_ids": ["davshaw-b_inbox_309"],
+      "findings": [
+        {"finding_id": "q7-matter", "kind": "fact", "description": "Response to CPUC protest in Docket No. RP97-288-017.", "required": [["rp97-288-017"]], "source_message_ids": ["davshaw-b_inbox_309"]},
+        {"finding_id": "q7-position", "kind": "fact", "description": "Position: USGT has not made significant use of westward capacity; CPUC claim exaggerated.", "required": [["not made significant use"], ["greatly exaggerated"]], "source_message_ids": ["davshaw-b_inbox_309"]},
+        {"finding_id": "q7-not-incorporated", "kind": "fact", "description": "Additional info from Mark on USGT westward capacity not yet reviewed/incorporated.", "required": [["additional information from mark"], ["haven't had the opportunity to review or incorporate"]], "source_message_ids": ["davshaw-b_inbox_309"]}
+      ]
+    },
+    {
+      "question_id": "q8",
+      "expected_entities": [["Red Rock"], ["Richardson"], ["Colorado"], ["USGT"], ["MSN"]],
+      "relevant_message_ids": ["sutgate-t_inbox_757", "sutgate-t_inbox_179", "davshaw-b_inbox_118", "sutgate-t_inbox_971", "davshaw-b_inbox_397", "davshaw-b_inbox_309", "davshaw-b_inbox_199", "davshaw-b_inbox_348", "crasey-m_inbox_58", "malhurst-r_inbox_22", "embdale-d_inbox_101", "embdale-d_inbox_53", "embdale-d_inbox_559", "davshaw-b_inbox_155", "kinbert-l_inbox_274", "senwick-j_inbox_228", "wesland-e_inbox_134", "kinbert-l_inbox_158", "morver-m_inbox_160", "norby-s_inbox_63", "delby-yorgate-p_inbox_103"],
+      "findings": [
+        {"finding_id": "q8-redrock-dates", "kind": "fact", "description": "Red Rock Stations 1/2 June 15 2002, Station 3 July 1 2002.", "required": [["june 15, 2002"], ["july 1, 2002"]], "source_message_ids": ["sutgate-t_inbox_757"]},
+        {"finding_id": "q8-richardson-due", "kind": "fact", "description": "Richardson invoice due December 26.", "required": [["december 26"]], "source_message_ids": ["davshaw-b_inbox_118"]},
+        {"finding_id": "q8-colorado-date", "kind": "fact", "description": "Colorado payment confirmed 2/06/2002.", "required": [["2/06/2002"]], "source_message_ids": ["sutgate-t_inbox_971"]},
+        {"finding_id": "q8-davby-effective", "kind": "fact", "description": "Davby effective November 12, 2001.", "required": [["november 12, 2001"]], "source_message_ids": ["davshaw-b_inbox_397"]},
+        {"finding_id": "q8-usgt-wednesday", "kind": "fact", "description": "USGT response to file Wednesday, comments by noon tomorrow (Bill Davshaw).", "required": [["file the response on wednesday"], ["noon tomorrow"]], "source_message_ids": ["davshaw-b_inbox_309"]},
+        {"finding_id": "q8-cpuc-tomorrow", "kind": "fact", "description": "CPUC advice protest file tomorrow, comments by 10 a.m. tomorrow (Bill Davshaw).", "required": [["file this tomorrow"], ["10 a.m. tomorrow"]], "source_message_ids": ["davshaw-b_inbox_348"]},
+        {"finding_id": "q8-msn-eod", "kind": "fact", "description": "MSN service hopefully by end of the day (Andrew Yorford).", "required": [["end of the day"]], "source_message_ids": ["crasey-m_inbox_58"]},
+        {"finding_id": "q8-egf-meeting", "kind": "fact", "description": "EGF Operating Committee meeting Wednesday, October 24th at 8:00 a.m.", "required": [["october 24th"], ["8:00 a.m."]], "source_message_ids": ["malhurst-r_inbox_22"]},
+        {"finding_id": "q8-egs-meetings", "kind": "fact", "description": "EGS floor meetings Tuesday Feb 5 and Wednesday Feb 6.", "required": [["february 5"], ["february 6"]], "source_message_ids": ["embdale-d_inbox_101"]},
+        {"finding_id": "q8-outage", "kind": "fact", "description": "TransColorado meter outage starting 09:00 MST on 3-19-02.", "required": [["09:00 mst on 3-19-02"]], "source_message_ids": ["embdale-d_inbox_53"]},
+        {"finding_id": "q8-duke", "kind": "fact", "description": "Duke #27579 receipt move during Sutbury outage 3/5-7.", "required": [["3/5-7"], ["duke"]], "source_message_ids": ["embdale-d_inbox_559"]},
+        {"finding_id": "q8-negotiated-meeting", "kind": "fact", "description": "Negotiated Rate Orders meeting Monday Dec 3, 3-4 pm.", "required": [["dec. 3", "december 3"], ["3 - 4 pm"]], "source_message_ids": ["davshaw-b_inbox_155"]},
+        {"finding_id": "q8-xcel-training", "kind": "fact", "description": "Xcel training 11/15/01, reply by Thursday (Tim Fenford).", "required": [["11/15/01"], ["this thursday"]], "source_message_ids": ["kinbert-l_inbox_274"]},
+        {"finding_id": "q8-ens-settlement", "kind": "fact", "description": "ENS settlement complete by Wednesday (Ed Davstead).", "required": [["by wednesday"], ["ed davstead"]], "source_message_ids": ["senwick-j_inbox_228"]},
+        {"finding_id": "q8-pseg", "kind": "fact", "description": "PSEG settlement by tomorrow or early next week (Laurel Burlin).", "required": [["tomorrow or early next week"]], "source_message_ids": ["wesland-e_inbox_134"]},
+        {"finding_id": "q8-citizens", "kind": "fact", "description": "Citizens invoices due Dec 14 2001; recalled 11/30/2001 (Elizabeth Verdock).", "required": [["december 14, 2001"], ["11/30/2001"]], "source_message_ids": ["kinbert-l_inbox_158"]},
+        {"finding_id": "q8-morgan-stanley", "kind": "fact", "description": "Morgan Stanley netting comments by Monday.", "required": [["by monday"]], "source_message_ids": ["morver-m_inbox_160"]},
+        {"finding_id": "q8-business-cards", "kind": "fact", "description": "Business cards in-hand by April 2nd, proof by March 26th.", "required": [["april 2nd"], ["march 26th"]], "source_message_ids": ["norby-s_inbox_63"]},
+        {"finding_id": "q8-aos", "kind": "fact", "description": "AOS nomination deadlines 8:55/9:00/9:45/10:30 MCT.", "required": [["9:00mct"], ["10:30mct"]], "source_message_ids": ["delby-yorgate-p_inbox_103"]}
+      ]
+    },
+    {
+      "question_id": "q9",
+      "expected_entities": [["Kevin A. Davby"], ["ETS"], ["TW"], ["NNG"]],
+      "relevant_message_ids": ["davshaw-b_inbox_397"],
+      "findings": [
+        {"finding_id": "q9-effective", "kind": "fact", "description": "Elected VP of ETS, TW, NNG effective November 12, 2001.", "required": [["effective november 12, 2001"], ["ets; tw; and nng"]], "source_message_ids": ["davshaw-b_inbox_397"]},
+        {"finding_id": "q9-title", "kind": "fact", "description": "Exact title (for now): Vice President, Commercial and Financial Transactions Support.", "required": [["vice president, commercial and financial transactions support"]], "source_message_ids": ["davshaw-b_inbox_397"]},
+        {"finding_id": "q9-jobdesc-gap", "kind": "gap", "description": "Exact job description requested but not provided in corpus.", "required": [["job description"], ["not in the corpus"]], "source_message_ids": ["davshaw-b_inbox_397"]},
+        {"finding_id": "q9-conflict-title", "kind": "conflict", "description": "Title conflict: specific title vs 'simply VP of these companies'.", "required": [["simply vp"], ["vice president, commercial"]], "source_message_ids": ["davshaw-b_inbox_397"]}
+      ]
+    },
+    {
+      "question_id": "q10",
+      "expected_entities": [["BNP Paribas"], ["Corvane"]],
+      "relevant_message_ids": ["morver-m_inbox_316", "hartwood-h_inbox_132"],
+      "findings": [
+        {"finding_id": "q10-bnp", "kind": "fact", "description": "BNP Paribas receivables deal terminated.", "required": [["bnp paribas"], ["receivables deal has been terminated"]], "source_message_ids": ["morver-m_inbox_316"]},
+        {"finding_id": "q10-gap-spreadsheet", "kind": "gap", "description": "Full list of counterparties/deals/dates is in an attached spreadsheet not in corpus.", "required": [["attached spreadsheet"], ["not in the corpus"]], "source_message_ids": ["hartwood-h_inbox_132"]}
+      ]
+    }
+  ]
+}
