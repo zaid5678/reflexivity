@@ -10,22 +10,25 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from email_intelligence import __version__
+from email_intelligence.answering import answer_question
 from email_intelligence.core.config import Settings, load_settings
 from email_intelligence.core.errors import ConfigError, EmailIntelligenceError
 from email_intelligence.core.logging_config import configure_logging
 from email_intelligence.deduplication.service import deduplicate_repository
-from email_intelligence.querying import execute_query
-
 from email_intelligence.entities.providers import OpenAICompatibleResolutionSuggestionProvider
 from email_intelligence.entities.resolution import decide_entity_resolution, resolve_entities
+from email_intelligence.erasure import erase_message
+from email_intelligence.evaluation import export_evaluation
 from email_intelligence.extraction.providers import (
     EntityExtractionProvider,
     MockProvider,
     OpenAICompatibleProvider,
 )
 from email_intelligence.extraction.service import extract_canonical_entities
+from email_intelligence.graph.rules import extract_rule_based_graph
 from email_intelligence.ingestion.pipeline import ingest_and_parse, report_json
 from email_intelligence.models.common import ResolutionOutcome
+from email_intelligence.querying import execute_query
 from email_intelligence.storage.database import initialise_database, list_tables, open_database
 from email_intelligence.storage.repository import Repository
 
@@ -250,6 +253,88 @@ def _cmd_query(settings: Settings, args: argparse.Namespace) -> int:
 
 
 
+def _database_path(settings: Settings, args: argparse.Namespace) -> Path:
+    return args.database.expanduser().resolve() if args.database else settings.database_path
+
+
+def _cmd_extract_rules(settings: Settings, args: argparse.Namespace) -> int:
+    with open_database(_database_path(settings, args)) as connection:
+        initialise_database(connection)
+        report = extract_rule_based_graph(Repository(connection))
+    report_path: Path = (
+        args.report.expanduser().resolve()
+        if args.report
+        else settings.outputs_dir / "rule_extraction_report.json"
+    )
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(report.model_dump_json(indent=2) + "\n", encoding="utf-8")
+    print(f"Canonical messages processed: {report.messages_processed}")
+    print(f"Entities: {report.entities_found} ({report.entities_created} new)")
+    print(f"Assertions: {report.assertions_found} ({report.assertions_created} new)")
+    print(f"Report: {report_path}")
+    return EXIT_OK
+
+
+def _cmd_answer(settings: Settings, args: argparse.Namespace) -> int:
+    with open_database(_database_path(settings, args)) as connection:
+        initialise_database(connection)
+        answer = answer_question(Repository(connection), args.question)
+    if args.json:
+        print(answer.model_dump_json(indent=2))
+    else:
+        print(answer.answer_text)
+        sources = {claim.label: claim for claim in reversed(answer.claims)}
+        for label, claim in sorted(sources.items(), key=lambda item: int(item[0][1:])):
+            print(f"[{label}] {claim.message_id} ({claim.source_path})")
+        for item in answer.conflicts:
+            print(f"Conflict ({item.kind}): {item.description}")
+        for item in answer.gaps:
+            print(f"Gap ({item.kind}): {item.description}")
+    return EXIT_OK
+
+
+def _cmd_evaluate(settings: Settings, args: argparse.Namespace) -> int:
+    data_dir: Path = (
+        args.data_dir.expanduser().resolve() if args.data_dir
+        else settings.project_root / "evaluation"
+    )
+    output_dir: Path = args.output.expanduser().resolve() if args.output else data_dir
+    with open_database(_database_path(settings, args)) as connection:
+        initialise_database(connection)
+        try:
+            report = export_evaluation(Repository(connection), output_dir, data_dir=data_dir)
+        except ValueError as exc:
+            raise EmailIntelligenceError(str(exc)) from exc
+    a = report.aggregate
+    print(f"Questions: {report.total_questions}; verified findings: {report.total_findings}")
+    print(f"Answer coverage: {a.answer_coverage:.1%} (partial {a.partial_coverage:.1%})")
+    print(f"Grounded coverage: {a.grounded_coverage:.1%}")
+    print(f"Citation precision: {a.citation_precision:.1%}; recall: {a.citation_recall:.1%}")
+    print(f"Quote fidelity: {a.quote_fidelity:.1%}")
+    print(f"Answers: {output_dir / 'ten_answers.md'}")
+    print(f"Report: {output_dir / 'evaluation_report.md'}")
+    return EXIT_OK
+
+
+def _cmd_erase(settings: Settings, args: argparse.Namespace) -> int:
+    with open_database(_database_path(settings, args)) as connection:
+        initialise_database(connection)
+        try:
+            report = erase_message(Repository(connection), args.message_id)
+        except KeyError as exc:
+            raise EmailIntelligenceError(str(exc)) from exc
+        except ValueError as exc:
+            raise EmailIntelligenceError(str(exc)) from exc
+    print(f"Erased message {report.message_id} (document {report.document_id}).")
+    print(f"Assertions removed: {report.assertions_deleted}; evidence: {report.evidence_deleted}")
+    print(f"Relationships removed: {report.relationships_deleted}")
+    print(f"Entities removed: {len(report.entities_deleted)}; scrubbed: {report.entities_scrubbed}")
+    print(f"Document removed: {report.document_deleted}")
+    for item in report.remaining_exposure:
+        print(f"Remaining exposure: {item}")
+    return EXIT_OK
+
+
 COMMANDS: dict[str, Command] = {
     "init-db": _cmd_init_db,
     "parse": _cmd_parse_corpus,
@@ -258,6 +343,10 @@ COMMANDS: dict[str, Command] = {
     "resolve-entities": _cmd_resolve_entities,
     "decide-entity": _cmd_decide_entity_resolution,
     "query": _cmd_query,
+    "extract-rules": _cmd_extract_rules,
+    "answer": _cmd_answer,
+    "evaluate": _cmd_evaluate,
+    "erase": _cmd_erase,
 }
 
 
@@ -329,6 +418,33 @@ def build_parser() -> argparse.ArgumentParser:
     query = sub.add_parser("query", help="Query the knowledge graph and message store with natural language.")
     query.add_argument("question", help="Natural language question to ask.")
     query.add_argument("--database", type=Path, help="SQLite database file.")
+    rules = sub.add_parser(
+        "extract-rules",
+        help="Populate entities and assertions deterministically (no LLM, idempotent).",
+    )
+    rules.add_argument("--database", type=Path, help="SQLite database file.")
+    rules.add_argument("--report", type=Path, help="Rule extraction report JSON output path.")
+    answer = sub.add_parser(
+        "answer", help="Answer a question with quoted, cited evidence from the corpus."
+    )
+    answer.add_argument("question", help="Natural language question.")
+    answer.add_argument("--database", type=Path, help="SQLite database file.")
+    answer.add_argument("--json", action="store_true", help="Print the full JSON answer.")
+    erase = sub.add_parser(
+        "erase",
+        help="Erase one message and every fact derived from it (irreversible).",
+    )
+    erase.add_argument("message_id", help="Canonical message ID to erase.")
+    erase.add_argument("--database", type=Path, help="SQLite database file.")
+    evaluate = sub.add_parser(
+        "evaluate",
+        help="Answer the evaluation questions and score them against the gold standard.",
+    )
+    evaluate.add_argument("--database", type=Path, help="SQLite database file.")
+    evaluate.add_argument(
+        "--data-dir", type=Path, help="Directory with questions.json and gold_standard.json."
+    )
+    evaluate.add_argument("--output", type=Path, help="Directory for the report and answers.")
 
     return parser
 

@@ -73,7 +73,11 @@ def build_knowledge_graph(repository: Repository) -> KnowledgeGraphExport:
             entity_type="message",
             canonical_name=message.subject or message.message_id,
             aliases=[],
-            metadata={"sender": message.sender, "sent_at": message.sent_at.isoformat() if message.sent_at else None},
+            metadata={
+                "document_id": message.document_id,
+                "sender": message.sender,
+                "sent_at": message.sent_at.isoformat() if message.sent_at else None,
+            },
         )
     for row in repository._connection.execute("SELECT * FROM assertions").fetchall():
         assertion_id = row["assertion_id"]

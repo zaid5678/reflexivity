@@ -1,0 +1,15 @@
+{
+  "description": "The ten assignment questions. This file holds question text only; the answering engine receives nothing else.",
+  "questions": [
+    {"question_id": "q1", "question": "What changed in the Red Rock expansion at Station 4, and why?"},
+    {"question_id": "q2", "question": "Which Red Rock stations were expected to be delayed, until when, and what response or mitigation was proposed?"},
+    {"question_id": "q3", "question": "What was the Richardson Products payment problem? How much was due, why did Richardson say it had not paid, and who was following up?"},
+    {"question_id": "q4", "question": "What Colorado tax payment was recommended under protest? What was it for, and what separate assessment did the team recommend not paying?"},
+    {"question_id": "q5", "question": "In the MSN matter, what had already happened, what still needed to happen, and what was the team instructed not to do?"},
+    {"question_id": "q6", "question": "Which Red Rock contracts needed to be amended, and what receipt-point or volume changes were requested?"},
+    {"question_id": "q7", "question": "What position was Transwestern preparing in response to the CPUC protest concerning USGT? What supporting information had not yet been reviewed or incorporated?"},
+    {"question_id": "q8", "question": "Which matters have explicit deadlines, scheduled dates or effective dates? For each, what action was expected and who appears responsible?", "scope": "matters_under_discussion"},
+    {"question_id": "q9", "question": "What was Kevin Davby's exact new title and job description, and from what date did the change take effect?"},
+    {"question_id": "q10", "question": "Which counterparties terminated deals with Corvane, which deals did they terminate, and when did the terminations take effect?"}
+  ]
+}

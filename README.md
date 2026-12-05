@@ -4,10 +4,11 @@ An evidence-first email intelligence engine. It turns a corpus of raw email file
 knowledge graph in which every fact links back to the exact source text it came from.
 
 Current status: **ingestion, parsing, deterministic message deduplication, canonical-message
-entity extraction, and conservative entity resolution** are implemented. Original source
-records remain intact; resolution uses reversible logical redirects and retains merge
-history. Graph querying is not implemented. See [ARCHITECTURE.md](ARCHITECTURE.md) for
-schema and parsing decisions.
+entity extraction, conservative entity resolution, deterministic (LLM-free) graph population,
+evidence-backed question answering, and a gold-standard evaluation suite** are implemented.
+Original source records remain intact; resolution uses reversible logical redirects and
+retains merge history. See [ARCHITECTURE.md](ARCHITECTURE.md) for schema and parsing
+decisions, and [Evaluation](#evaluation) below.
 
 ## Requirements
 
@@ -41,6 +42,9 @@ Without uv: `python3 -m venv .venv && source .venv/bin/activate && pip install -
 | `uv run ei resolve-entities` | Score likely entity pairs conservatively and write `outputs/entity_resolution_report.json`. |
 | `uv run ei resolve-entities --suggest-with-llm` | Explicitly request optional suggestions for review-required pairs; sends names and aliases to the configured provider, never auto-merges from its suggestion. |
 | `uv run ei decide-entity CANDIDATE_ID --outcome DISTINCT --decided-by "Reviewer" --rationale "Different people"` | Record a human decision; use `AUTO_MERGE` to merge after review. |
+| `uv run ei extract-rules` | Populate entities, assertions and evidence spans with deterministic rules (no LLM, idempotent). |
+| `uv run ei answer "Which Red Rock stations were delayed?"` | Answer a question with quoted, cited evidence, contradictions and gaps (`--json` for the full record). |
+| `uv run ei evaluate` | Answer `evaluation/questions.json` and score against `evaluation/gold_standard.json`; writes `ten_answers.md` and `evaluation_report.{md,json}`. |
 | `uv run python scripts/init_db.py` | Same as `ei init-db`. |
 | `uv run pytest` | Run the tests. |
 | `uv run ruff check . && uv run mypy` | Lint and type-check. |
@@ -77,6 +81,37 @@ merge reversals append audit events. Common-name ambiguity, shared mailboxes, al
 present in the source data, and stale or reassigned email addresses still require human
 judgment; the resolver cannot establish identity from those signals alone.
 
+## Evaluation
+
+Full pipeline from a fresh database:
+
+```bash
+uv run ei parse && uv run ei deduplicate && uv run ei extract-rules && uv run ei evaluate
+```
+
+- `evaluation/questions.json`: the ten assignment questions. The engine receives **only**
+  the question text.
+- `evaluation/gold_standard.json`: manually verified expected findings, each with source
+  message IDs, scoring keys, and a kind (`fact`, `conflict` or `gap`), plus a reference answer
+  and the set of messages relevant to each question. The engine never reads this file. A test
+  checks that no distinctive gold value or message ID appears in engine source, and
+  `ei evaluate` refuses to score if any gold key is absent from its cited source messages.
+- `evaluation/ten_answers.md`: the engine's ten answers. For each it lists the answer
+  (verbatim quotations with sender and recipients), relevant graph entities, overlapping
+  graph assertions, supporting messages, contradictory/superseded information, and
+  information gaps.
+- `evaluation/evaluation_report.md` / `.json`: answer coverage, grounded coverage,
+  citation precision and recall, quote fidelity, retrieval and entity recall, per question
+  and per finding.
+
+The answering engine (`src/email_intelligence/answering/`) is extractive and deterministic:
+BM25 retrieval with an anchor-phrase bonus, thread expansion, sentence-level evidence chosen
+to cover the aspects the question asks for (reason, amount, date, person, prohibition, ...),
+and generic rules for rounding, unreconciled amounts, revision language, missing attachments,
+open requests and unanchored dates. Its known limits (paraphrase, cross-thread reasoning,
+entity identity) show up as uncovered findings in the report; the gold file and the generated
+outputs contain corpus text and should be treated like the corpus itself.
+
 ## Layout
 
 ```
@@ -87,12 +122,16 @@ src/email_intelligence/
   models/               validated document, message, entity, assertion and run records
   storage/              SQLite connection, repository, transactions, migrations/
   ingestion/ parsing/ deduplication/ entities/ extraction/
-  graph/ reasoning/ querying/ evidence/ evaluation/   pipeline stages (not implemented yet)
+  graph/                knowledge graph export; rules.py = deterministic entity/assertion extraction
+  answering/            evidence-backed question answering (planner, retrieval, conflicts, gaps)
+  evaluation/           gold-standard scoring and report rendering
+  reasoning/ querying/ evidence/   earlier temporal reasoning and query prototypes
   cli.py                the `ei` command
 scripts/                convenience entry points
 schemas/                JSON schemas for exported artefacts (to come)
 tests/                  pytest suite
 outputs/                generated artefacts (not included in Git)
+evaluation/             questions, manually verified gold standard, generated answers and report
 ```
 
 The corpus and generated outputs are intentionally excluded from version control.

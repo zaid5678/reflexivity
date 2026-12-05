@@ -1048,6 +1048,14 @@ class Repository:
             ),
         )
 
+    def list_evidence_for_assertion(self, assertion_id: str) -> list[Evidence]:
+        rows = self._connection.execute(
+            "SELECT evidence_id FROM evidence WHERE assertion_id = ? ORDER BY evidence_id",
+            (assertion_id,),
+        ).fetchall()
+        found = [self.get_evidence(row["evidence_id"]) for row in rows]
+        return [item for item in found if item is not None]
+
     def get_evidence(self, evidence_id: str) -> Evidence | None:
         row = self._connection.execute(
             "SELECT * FROM evidence WHERE evidence_id = ?", (evidence_id,)

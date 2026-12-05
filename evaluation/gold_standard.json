@@ -1,0 +1,707 @@
+{
+  "version": 2,
+  "verification_method": "Each finding was verified by reading the original corpus file and the parsed message body for every listed source message ID. Message IDs are canonical (the corpus contains no duplicate messages). 'required' lists the scoring keys: every inner group must be matched, and any string within a group satisfies it (case-insensitive, whitespace-normalised substring match). Fact findings are matched against the answer's quoted evidence and attribution; conflict findings against the reported contradictions; gap findings against the reported information gaps. 'relevant_message_ids' is the set of messages that legitimately support an answer to the question and is used for citation precision. This file is evaluation data only and is never read by the answering engine.",
+  "questions": [
+    {
+      "question_id": "q1",
+      "expected_entities": [["Red Rock"], ["Station 4"], ["FERC"], ["Transwestern", "TW"]],
+      "relevant_message_ids": [
+        "c75b8177-41b4-54d8-ae61-0cf91ee4b77d",
+        "597860a2-913c-5732-be8f-39e7b067b0a7",
+        "d643aa30-58b6-5dec-9ba3-9bf926ebdf82",
+        "ba977da8-0a5d-5180-9ea8-358ab330faaf",
+        "41e38fa8-2350-57b4-9961-49e0e8b3bb76",
+        "f63396c7-7208-536f-9222-557d2a08a127",
+        "2e000750-586e-5672-9bd3-8ac91231fe39"
+      ],
+      "findings": [
+        {
+          "finding_id": "q1-original-scope",
+          "kind": "fact",
+          "description": "The expansion had been scheduled to replace the existing units at Stations 1, 2, 3 and 4 with a new unit at each station.",
+          "required": [["replace the existing units"], ["new unit"]],
+          "source_message_ids": ["c75b8177-41b4-54d8-ae61-0cf91ee4b77d"]
+        },
+        {
+          "finding_id": "q1-station-4-removed",
+          "kind": "fact",
+          "description": "Marketing and Operations agreed to officially remove Station 4 from the Red Rock expansion.",
+          "required": [["remove station 4"]],
+          "source_message_ids": ["c75b8177-41b4-54d8-ae61-0cf91ee4b77d"]
+        },
+        {
+          "finding_id": "q1-overhaul",
+          "kind": "fact",
+          "description": "The existing Station 4 units would instead be prepared (overhauled) to flow the new incremental 120 mmcf/d.",
+          "required": [["overhaul"], ["120 mmcf/d"]],
+          "source_message_ids": ["c75b8177-41b4-54d8-ae61-0cf91ee4b77d"]
+        },
+        {
+          "finding_id": "q1-reason-market",
+          "kind": "fact",
+          "description": "The stated reason for removing Station 4 was market conditions.",
+          "required": [["market conditions"]],
+          "source_message_ids": ["c75b8177-41b4-54d8-ae61-0cf91ee4b77d"]
+        },
+        {
+          "finding_id": "q1-consequences",
+          "kind": "fact",
+          "description": "Environmental Affairs could withdraw the Station 4 air permit application and Regulatory Affairs could make the necessary filings.",
+          "required": [["air permit"]],
+          "source_message_ids": ["c75b8177-41b4-54d8-ae61-0cf91ee4b77d"]
+        },
+        {
+          "finding_id": "q1-ferc-extension",
+          "kind": "fact",
+          "description": "A draft request to FERC sought a one-year extension for Station 4 only (not the other three stations) because Transwestern had not fully contracted for all FERC-authorised capacity.",
+          "required": [["one year extension"], ["fully contracted"]],
+          "source_message_ids": ["597860a2-913c-5732-be8f-39e7b067b0a7"]
+        },
+        {
+          "finding_id": "q1-tension",
+          "kind": "conflict",
+          "description": "One message removes Station 4 from the expansion (overhaul existing units); another seeks more time under the certificate for abandonment and replacement of the Station 4 compressors. The corpus does not reconcile the two or date them relative to each other.",
+          "required": [["station 4"], ["extension", "extend"]],
+          "source_message_ids": ["c75b8177-41b4-54d8-ae61-0cf91ee4b77d", "597860a2-913c-5732-be8f-39e7b067b0a7"]
+        },
+        {
+          "finding_id": "q1-attachment-gap",
+          "kind": "gap",
+          "description": "The draft FERC extension request (TWFERCExtension.doc) is an attachment that is not in the corpus.",
+          "required": [["twfercextension"]],
+          "source_message_ids": ["597860a2-913c-5732-be8f-39e7b067b0a7"]
+        },
+        {
+          "finding_id": "q1-date-gap",
+          "kind": "gap",
+          "description": "The removal email is undated ('our conversation today'); only an embedded forwarding timestamp of 11/14/2001 bounds it.",
+          "required": [["11/14/2001"]],
+          "source_message_ids": ["c75b8177-41b4-54d8-ae61-0cf91ee4b77d"]
+        }
+      ],
+      "reference_answer": "Station 4 was taken out of the Red Rock expansion. The project had been scheduled to replace the existing units at Stations 1-4 with a new unit at each; because of market conditions, Marketing and Operations agreed to officially remove Station 4, and its existing units were to be overhauled to flow the new incremental 120 mmcf/d. Environmental Affairs could then withdraw the Station 4 air permit application and Regulatory Affairs make the necessary filings (Dan Wilby to Steven Marman; Larry Craton said he was taking care of it). Separately, Bill Davshaw circulated a draft request to FERC for a one-year extension as to Station 4 only, because Transwestern had not fully contracted all FERC-authorised capacity. The corpus does not reconcile the removal with the extension request, the draft letter itself is an attachment that is not in the corpus, and the removal email is undated (a forward is stamped 11/14/2001)."
+    },
+    {
+      "question_id": "q2",
+      "expected_entities": [["Red Rock"], ["Station 1"], ["Station 2"], ["Station 3"], ["CP01-115"]],
+      "relevant_message_ids": [
+        "22fb6ffb-940f-578a-89d1-12352e8a62f2",
+        "208799fb-20e1-56a5-abca-bb525dab1541",
+        "6396699c-5097-5f7a-b3f7-c14c6027a272"
+      ],
+      "findings": [
+        {
+          "finding_id": "q2-stations-1-2",
+          "kind": "fact",
+          "description": "Stations 1 and 2 were rescheduled to June 15, 2002 (described elsewhere as mid-June 2002).",
+          "required": [["june 15, 2002", "mid-june 2002"], ["stations 1/2", "stations for 1 and 2", "stations 1 and 2"]],
+          "source_message_ids": ["22fb6ffb-940f-578a-89d1-12352e8a62f2", "208799fb-20e1-56a5-abca-bb525dab1541"]
+        },
+        {
+          "finding_id": "q2-station-3",
+          "kind": "fact",
+          "description": "Station 3 was rescheduled to July 1, 2002.",
+          "required": [["july 1, 2002", "july 2002"], ["station 3"]],
+          "source_message_ids": ["22fb6ffb-940f-578a-89d1-12352e8a62f2", "208799fb-20e1-56a5-abca-bb525dab1541"]
+        },
+        {
+          "finding_id": "q2-ferc-deadline",
+          "kind": "fact",
+          "description": "The CP01-115 order (issued 7/16/2001) required all facilities in service within one year of a final order.",
+          "required": [["within one year"]],
+          "source_message_ids": ["208799fb-20e1-56a5-abca-bb525dab1541"]
+        },
+        {
+          "finding_id": "q2-existing-capacity",
+          "kind": "fact",
+          "description": "Proposed mitigation: use or find existing capacity to flow incremental Red Rock volume until Stations 1 and 2 are in service (Lorraine Wilworth raised using existing space for the Oneok deal).",
+          "required": [["existing capacity", "existing space"]],
+          "source_message_ids": ["208799fb-20e1-56a5-abca-bb525dab1541", "22fb6ffb-940f-578a-89d1-12352e8a62f2"]
+        },
+        {
+          "finding_id": "q2-amendment",
+          "kind": "fact",
+          "description": "If the schedule slid further, Transwestern should consider filing an amendment requesting additional time to complete construction.",
+          "required": [["amendment requesting additional time"]],
+          "source_message_ids": ["208799fb-20e1-56a5-abca-bb525dab1541"]
+        },
+        {
+          "finding_id": "q2-shippers-undecided",
+          "kind": "gap",
+          "description": "Whether to tell shippers about the delay was posed as an open question and is not resolved in the corpus.",
+          "required": [["shippers"]],
+          "source_message_ids": ["22fb6ffb-940f-578a-89d1-12352e8a62f2"]
+        },
+        {
+          "finding_id": "q2-weekly-report-gap",
+          "kind": "gap",
+          "description": "The Red Rock weekly report containing the delayed schedule is an attachment not present in the corpus.",
+          "required": [["weekly report"]],
+          "source_message_ids": ["6396699c-5097-5f7a-b3f7-c14c6027a272"]
+        }
+      ],
+      "reference_answer": "The Red Rock weekly report for w/e 01/10/02 showed a delayed in-service schedule: Stations 1 and 2 on June 15, 2002 and Station 3 on July 1, 2002 (Lorraine Wilworth). The CP01-115 order issued 7/16/2001 required all facilities in service within one year of a final order. The proposed responses (from K. Allen, forwarded by Kelly Whitbert) were to use or find existing capacity to flow incremental Red Rock volume until Stations 1 and 2 are in service, and, if the schedule slides, to consider filing an amendment requesting additional time to complete construction. Whether to tell shippers yet was left open, and the weekly report itself is not in the corpus."
+    },
+    {
+      "question_id": "q3",
+      "expected_entities": [["Richardson Products"], ["Paul Corland"], ["Steve Lombury"], ["Rick Zelby"], ["ENA"]],
+      "relevant_message_ids": [
+        "60437363-1419-5eb0-b3f9-218442b47556",
+        "9c7c208c-b620-50ab-a8f9-eeb4de35da54",
+        "c6b79d8d-f725-5953-934f-f74592686798",
+        "c92a1db4-6a02-5c91-b883-666e2f1ce9fe",
+        "9e13fc5e-45b5-5cef-b6db-193e2e52717e",
+        "5d875efd-3145-5146-95ba-679d51ffe01f",
+        "01634376-c221-5d3f-a74b-0ab97411715c",
+        "721864f0-8fbc-59ce-920a-c985e80a6096",
+        "2aceb836-08ea-5fce-b9ee-fbe0f9434aeb"
+      ],
+      "findings": [
+        {
+          "finding_id": "q3-unpaid",
+          "kind": "fact",
+          "description": "Richardson Products had not paid its Transwestern line pack sales invoice.",
+          "required": [["has not paid"], ["line pack"]],
+          "source_message_ids": ["60437363-1419-5eb0-b3f9-218442b47556"]
+        },
+        {
+          "finding_id": "q3-exact-amount",
+          "kind": "fact",
+          "description": "The invoice amount was $1,661,462.15.",
+          "required": [["1,661,462.15"]],
+          "source_message_ids": ["9c7c208c-b620-50ab-a8f9-eeb4de35da54"]
+        },
+        {
+          "finding_id": "q3-due-date",
+          "kind": "fact",
+          "description": "The invoice was due on December 26.",
+          "required": [["december 26"]],
+          "source_message_ids": ["9c7c208c-b620-50ab-a8f9-eeb4de35da54"]
+        },
+        {
+          "finding_id": "q3-reason",
+          "kind": "fact",
+          "description": "Richardson claimed a Global Netting Agreement with Corvane and was netting the payment against ENA and EGL issues.",
+          "required": [["global netting agreement"], ["ena and egl"]],
+          "source_message_ids": ["60437363-1419-5eb0-b3f9-218442b47556"]
+        },
+        {
+          "finding_id": "q3-tw-not-party",
+          "kind": "fact",
+          "description": "Corvane asked for a copy of the agreement, being certain that TW was not a party to it.",
+          "required": [["not a party"]],
+          "source_message_ids": ["60437363-1419-5eb0-b3f9-218442b47556"]
+        },
+        {
+          "finding_id": "q3-followup",
+          "kind": "fact",
+          "description": "Paul Corland, TK, Steve Lombury and Rick Zelby were following up with their counterparts and treating collection as top priority.",
+          "required": [["paul corland"], ["steve lombury"], ["following up"]],
+          "source_message_ids": ["60437363-1419-5eb0-b3f9-218442b47556"]
+        },
+        {
+          "finding_id": "q3-demand-letter",
+          "kind": "fact",
+          "description": "Bill Davshaw drafted a letter to Richardson Products demanding security or payment of the outstanding invoice.",
+          "required": [["demanding security or payment"]],
+          "source_message_ids": ["c6b79d8d-f725-5953-934f-f74592686798", "c92a1db4-6a02-5c91-b883-666e2f1ce9fe"]
+        },
+        {
+          "finding_id": "q3-rounding",
+          "kind": "conflict",
+          "description": "$1,661,000 in one message is a rounded form of the exact $1,661,462.15; the figures are consistent.",
+          "required": [["1,661,000"], ["1,661,462.15"]],
+          "source_message_ids": ["60437363-1419-5eb0-b3f9-218442b47556", "9c7c208c-b620-50ab-a8f9-eeb4de35da54"]
+        },
+        {
+          "finding_id": "q3-netting-request",
+          "kind": "conflict",
+          "description": "Richardson Energy Marketing, Ltd. separately asked for a master netting agreement covering all Corvane entities and listed a Transwestern Pipeline contract; Corvane credit could not find that Transwestern deal. The corpus does not establish whether this entity is the same as 'Richardson Products' or whether any netting agreement covering TW was executed.",
+          "required": [["richardson energy marketing"]],
+          "source_message_ids": ["5d875efd-3145-5146-95ba-679d51ffe01f", "01634376-c221-5d3f-a74b-0ab97411715c"]
+        },
+        {
+          "finding_id": "q3-year-gap",
+          "kind": "gap",
+          "description": "The December 26 due date is given without a year.",
+          "required": [["december 26"]],
+          "source_message_ids": ["9c7c208c-b620-50ab-a8f9-eeb4de35da54"]
+        }
+      ],
+      "reference_answer": "Richardson Products had not paid its Transwestern line pack sales invoice. Paul Corland gave the exact amount due on December 26 as $1,661,462.15 (Rick Zelby's note rounds it to $1,661,000). Richardson claimed a Global Netting Agreement with Corvane and said it was netting the payment against ENA and EGL issues; Corvane asked for a copy, certain that TW was not a party. Paul Corland, TK (Hartwell), Steve Lombury and Rick Zelby were following up with their counterparts, and Bill Davshaw drafted a letter demanding security or payment. Gaps: the year of the due date is not stated, the demand letter is an attachment not in the corpus, and a separate request from Richardson Energy Marketing, Ltd. for netting across all Corvane entities (including a Transwestern contract) is not reconciled with the Richardson Products dispute."
+    },
+    {
+      "question_id": "q4",
+      "expected_entities": [["Colorado Dept of Revenue", "Colorado Department of Revenue"], ["Transwestern", "TW"], ["James Nasham"], ["Dan Kelbrook"]],
+      "relevant_message_ids": [
+        "ef7de010-543a-5c53-b7d6-fac6fb65e61b",
+        "4dd2f1b4-b702-5078-8e08-f75133fc863a",
+        "4a4febe8-0efa-5d4e-870f-a1bbe5ac4c05"
+      ],
+      "findings": [
+        {
+          "finding_id": "q4-amount",
+          "kind": "fact",
+          "description": "The recommended payment under protest was $356,736.95.",
+          "required": [["356,736.95"]],
+          "source_message_ids": ["4dd2f1b4-b702-5078-8e08-f75133fc863a", "ef7de010-543a-5c53-b7d6-fac6fb65e61b"]
+        },
+        {
+          "finding_id": "q4-purpose",
+          "kind": "fact",
+          "description": "It covered the Colorado compressor fuel use tax assessment.",
+          "required": [["compressor fuel"]],
+          "source_message_ids": ["ef7de010-543a-5c53-b7d6-fac6fb65e61b", "4dd2f1b4-b702-5078-8e08-f75133fc863a"]
+        },
+        {
+          "finding_id": "q4-period",
+          "kind": "fact",
+          "description": "The payment covered September 1996 to July 2001.",
+          "required": [["september 1996"]],
+          "source_message_ids": ["4dd2f1b4-b702-5078-8e08-f75133fc863a"]
+        },
+        {
+          "finding_id": "q4-why-pay",
+          "kind": "fact",
+          "description": "Paying under protest was recommended to stop interest accruals on the use tax assessment.",
+          "required": [["stop interest accruals"]],
+          "source_message_ids": ["ef7de010-543a-5c53-b7d6-fac6fb65e61b"]
+        },
+        {
+          "finding_id": "q4-not-pay",
+          "kind": "fact",
+          "description": "No payment was recommended on the sales tax assessment, considered weak at best.",
+          "required": [["sales tax assessment"], ["do not recommend any payment", "do not have to pay"]],
+          "source_message_ids": ["ef7de010-543a-5c53-b7d6-fac6fb65e61b", "4dd2f1b4-b702-5078-8e08-f75133fc863a"]
+        },
+        {
+          "finding_id": "q4-la-plata",
+          "kind": "fact",
+          "description": "The separate sales tax assessment related to the purchase of a La Plata facility (compressor station).",
+          "required": [["la plata"]],
+          "source_message_ids": ["ef7de010-543a-5c53-b7d6-fac6fb65e61b"]
+        },
+        {
+          "finding_id": "q4-confirmed",
+          "kind": "fact",
+          "description": "The amount was confirmed with the Colorado Department of Revenue on 2/06/2002.",
+          "required": [["2/06/2002"]],
+          "source_message_ids": ["4dd2f1b4-b702-5078-8e08-f75133fc863a"]
+        },
+        {
+          "finding_id": "q4-assessment-discrepancy",
+          "kind": "conflict",
+          "description": "The La Plata/compressor station sales tax assessment is $1.3mm in one message and $1.2 Million in another; the corpus does not reconcile the figures.",
+          "required": [["1.3mm"], ["1.2 million"]],
+          "source_message_ids": ["ef7de010-543a-5c53-b7d6-fac6fb65e61b", "4dd2f1b4-b702-5078-8e08-f75133fc863a"]
+        }
+      ],
+      "reference_answer": "After a Colorado audit, TW was assessed tax plus penalties and interest for compressor fuel use (about $0.4mm) and on the purchase of a La Plata facility. James Nasham concurred with the recommendation to pay the compressor fuel use assessment under protest, $356,736.95 for September 1996 to July 2001 (normal tax and interest less a one-half discount, confirmed with the Colorado Department of Revenue on 2/06/2002 by Dan Kelbrook), to stop interest accruing on the use tax assessment; it would be a deferred expense until the protest is resolved, and Rod Malhurst replied 'OK'. The team recommended not paying the separate sales tax assessment on the La Plata facility / compressor station purchase, considered weak at best. That assessment is $1.3mm in Nasham's message but $1.2 Million in Kelbrook's, and the corpus does not reconcile the two figures."
+    },
+    {
+      "question_id": "q5",
+      "expected_entities": [["MSN"], ["Andrew Yorford"], ["Stewart Stodale"]],
+      "relevant_message_ids": [
+        "d00bc6c3-4252-5258-b1c0-53ea8c823976",
+        "d459936b-ab6b-553a-b093-852db9173ad7"
+      ],
+      "findings": [
+        {
+          "finding_id": "q5-filed",
+          "kind": "fact",
+          "description": "The lawsuit had been filed at 11:06 a.m.",
+          "required": [["filed at 11:06"]],
+          "source_message_ids": ["d00bc6c3-4252-5258-b1c0-53ea8c823976"]
+        },
+        {
+          "finding_id": "q5-service",
+          "kind": "fact",
+          "description": "Still to do: get citation issued and serve the papers on MSN's registered agent in Austin (formal service).",
+          "required": [["citation issued"], ["registered agent in austin"]],
+          "source_message_ids": ["d00bc6c3-4252-5258-b1c0-53ea8c823976"]
+        },
+        {
+          "finding_id": "q5-target",
+          "kind": "fact",
+          "description": "Service was hoped for by the end of the day.",
+          "required": [["end of the day"]],
+          "source_message_ids": ["d00bc6c3-4252-5258-b1c0-53ea8c823976"]
+        },
+        {
+          "finding_id": "q5-instruction",
+          "kind": "fact",
+          "description": "The team was told not to mention the lawsuit to MSN until notified that formal service had been accomplished.",
+          "required": [["do not mention the lawsuit"]],
+          "source_message_ids": ["d00bc6c3-4252-5258-b1c0-53ea8c823976"]
+        },
+        {
+          "finding_id": "q5-delay-service",
+          "kind": "fact",
+          "description": "Recipients were asked to say if any commercial reason arose for delaying service while negotiations continued.",
+          "required": [["service should be delayed"]],
+          "source_message_ids": ["d00bc6c3-4252-5258-b1c0-53ea8c823976"]
+        },
+        {
+          "finding_id": "q5-later-ambiguous",
+          "kind": "gap",
+          "description": "A later reply says 'We need to call them and tell them we did it. Who should do that?' without stating what was done or who would call.",
+          "required": [["who should do that", "we did it"]],
+          "source_message_ids": ["d459936b-ab6b-553a-b093-852db9173ad7"]
+        }
+      ],
+      "reference_answer": "Andy (Andrew) Yorford reported that the lawsuit was filed at 11:06 a.m. Still needed: get MSN formally served, which required having citation issued (they were working with court personnel to expedite) and serving the papers on MSN's registered agent in Austin, hopefully by the end of the day. The team was instructed not to mention the lawsuit to MSN until he notified them that formal service had been accomplished, and to tell him if any commercial reason arose to delay service as negotiations continued. A later reply from Stewart Stodale ('We need to call them and tell them we did it. Who should do that?') does not say what 'it' was or who would call; the corpus does not show whether service was completed."
+    },
+    {
+      "question_id": "q6",
+      "expected_entities": [["Contract #27607"], ["Contract #27649"], ["Contract #27641"], ["Michelle Kelhurst"]],
+      "relevant_message_ids": [
+        "76761db7-4781-55fd-823e-be1d9f5468f2",
+        "2856684d-0d57-5f32-abbb-19ba2a0b4a99"
+      ],
+      "findings": [
+        {
+          "finding_id": "q6-oneok",
+          "kind": "fact",
+          "description": "Oneok #27607: receipt point to be amended from East of Thoreau to Westar Ward.",
+          "required": [["oneok #27607"], ["westar ward"]],
+          "source_message_ids": ["76761db7-4781-55fd-823e-be1d9f5468f2"]
+        },
+        {
+          "finding_id": "q6-ppl-27649",
+          "kind": "fact",
+          "description": "PPL #27649: amended from East of Thoreau to West Texas pool.",
+          "required": [["ppl#27649"], ["west texas pool"]],
+          "source_message_ids": ["76761db7-4781-55fd-823e-be1d9f5468f2"]
+        },
+        {
+          "finding_id": "q6-ppl-27641",
+          "kind": "fact",
+          "description": "PPL #27641: 4,265/d amended from East of Thoreau to West Texas pool.",
+          "required": [["ppl#27641"], ["4265/d"]],
+          "source_message_ids": ["76761db7-4781-55fd-823e-be1d9f5468f2"]
+        },
+        {
+          "finding_id": "q6-balance",
+          "kind": "fact",
+          "description": "The balance of 15,735/d on #27641 remains at East of Thoreau.",
+          "required": [["15735/d"]],
+          "source_message_ids": ["76761db7-4781-55fd-823e-be1d9f5468f2"]
+        },
+        {
+          "finding_id": "q6-deadline",
+          "kind": "fact",
+          "description": "The amendments were requested by 'this Friday'.",
+          "required": [["this friday"]],
+          "source_message_ids": ["76761db7-4781-55fd-823e-be1d9f5468f2"]
+        },
+        {
+          "finding_id": "q6-negotiated-rate",
+          "kind": "fact",
+          "description": "The forwarder believed these were all Negotiated Rate Agreements.",
+          "required": [["negotiated rate agreements"]],
+          "source_message_ids": ["2856684d-0d57-5f32-abbb-19ba2a0b4a99"]
+        },
+        {
+          "finding_id": "q6-friday-gap",
+          "kind": "gap",
+          "description": "'This Friday' cannot be anchored to a calendar date because the message has no date.",
+          "required": [["this friday"]],
+          "source_message_ids": ["76761db7-4781-55fd-823e-be1d9f5468f2"]
+        }
+      ],
+      "reference_answer": "Michelle Kelhurst (Account Director, Transwestern Commercial Group) asked Martha Aldner to amend three contracts: Oneok #27607 receipt point from East of Thoreau to Westar Ward; PPL #27649 from East of Thoreau to West Texas pool; and PPL #27641 from East of Thoreau to West Texas pool for 4,265/d, with the balance of 15,735/d remaining at East of Thoreau. She asked for the amendments by 'this Friday'. Craig Lanwood, forwarding, believed these were all Negotiated Rate Agreements. The calendar date of 'this Friday' cannot be determined because the email is undated."
+    },
+    {
+      "question_id": "q7",
+      "expected_entities": [["Transwestern", "TW"], ["CPUC", "California Public Utility Commission"], ["USGT"], ["RP97-288"]],
+      "relevant_message_ids": [
+        "f7dd2fba-7c39-51a0-ba21-c4be47ffb4e2",
+        "91fb024b-9b85-5d76-a9f7-d197896c649a",
+        "f08a0c0f-f894-538a-a9e0-21fff17049c3",
+        "5a9adedb-a40b-5532-845e-43656bc9fcd6",
+        "a49a2813-d0cd-5eed-9bf0-a6a8a8f6e983",
+        "137a8d60-d857-5233-b60a-8674cc7cb7b9",
+        "ff4936a8-5eed-5802-8fd3-999ede74896a",
+        "b108665d-2d42-505f-96d9-fb6eae41a7c4",
+        "a3ab1e45-45f2-5b6d-a090-db871d5c1262",
+        "8aba1c7b-1ea5-5c73-8e5b-cc9b8029bda1",
+        "89e07532-50c1-5f47-9600-681918a7fcea",
+        "a6e5d3c7-b7b2-573f-9107-0868099d5a4b"
+      ],
+      "findings": [
+        {
+          "finding_id": "q7-draft-response",
+          "kind": "fact",
+          "description": "Bill Davshaw circulated a draft Transwestern response to the CPUC protest in Docket No. RP97-288-017.",
+          "required": [["rp97-288-017"]],
+          "source_message_ids": ["f7dd2fba-7c39-51a0-ba21-c4be47ffb4e2"]
+        },
+        {
+          "finding_id": "q7-position-usgt",
+          "kind": "fact",
+          "description": "Position: USGT had not made significant use of its westward capacity.",
+          "required": [["not made significant use of its westward capacity"]],
+          "source_message_ids": ["f7dd2fba-7c39-51a0-ba21-c4be47ffb4e2"]
+        },
+        {
+          "finding_id": "q7-position-exaggerated",
+          "kind": "fact",
+          "description": "Position: the CPUC's claim that Transwestern was becoming a pipeline dominated by negotiated-rate shippers was greatly exaggerated.",
+          "required": [["greatly exaggerated"]],
+          "source_message_ids": ["f7dd2fba-7c39-51a0-ba21-c4be47ffb4e2"]
+        },
+        {
+          "finding_id": "q7-unreviewed",
+          "kind": "fact",
+          "description": "Additional information from Mark on USGT's use of westward capacity had not been reviewed or incorporated into the draft.",
+          "required": [["additional information from mark"], ["review or incorporate"]],
+          "source_message_ids": ["f7dd2fba-7c39-51a0-ba21-c4be47ffb4e2"]
+        },
+        {
+          "finding_id": "q7-timing",
+          "kind": "fact",
+          "description": "The response was to be filed on Wednesday, with comments requested by noon tomorrow.",
+          "required": [["wednesday"]],
+          "source_message_ids": ["f7dd2fba-7c39-51a0-ba21-c4be47ffb4e2"]
+        },
+        {
+          "finding_id": "q7-additional-arguments",
+          "kind": "fact",
+          "description": "Maria Delbrook raised additional thoughts: the contract is not for 40% of primary capacity and is unlike the El Paso/Dynegy deals; IS had not filed a protest.",
+          "required": [["40% of primary capacity"]],
+          "source_message_ids": ["a49a2813-d0cd-5eed-9bf0-a6a8a8f6e983"]
+        },
+        {
+          "finding_id": "q7-draft-attachment-gap",
+          "kind": "gap",
+          "description": "The draft response itself (RP97-288 AnswerindA.doc) is an attachment not in the corpus.",
+          "required": [["answerinda"]],
+          "source_message_ids": ["f7dd2fba-7c39-51a0-ba21-c4be47ffb4e2"]
+        },
+        {
+          "finding_id": "q7-comments-attachment-gap",
+          "kind": "gap",
+          "description": "Reviewers' comments (RP97-288cpuc.doc, RP97-288cpucmk.doc) are attachments not in the corpus.",
+          "required": [["rp97-288cpuc"]],
+          "source_message_ids": ["f08a0c0f-f894-538a-a9e0-21fff17049c3", "5a9adedb-a40b-5532-845e-43656bc9fcd6"]
+        }
+      ],
+      "reference_answer": "Bill Davshaw circulated a draft Transwestern response to the California Public Utility Commission's protest in Docket No. RP97-288-017 (the USGT negotiated rate filing). Its position was that USGT had not made significant use of its westward capacity and that the CPUC's claim that Transwestern was being transformed into a pipeline dominated by negotiated-rate shippers was greatly exaggerated. Additional information from Mark on USGT's use of westward capacity, which reportedly further supports that position, had not yet been reviewed or incorporated. The response was to be filed on Wednesday, with comments by noon the next day; Steven Marman approved ('Looks great'). In a related thread, Maria Delbrook and Greg suggested arguing that the contract is not for 40% of primary capacity (unlike El Paso/Dynegy-type deals), and noted IS had not filed a protest. The draft and the reviewers' comment files are attachments that are not in the corpus."
+    },
+    {
+      "question_id": "q8",
+      "expected_entities": [["Red Rock"], ["USGT"], ["Michelle Kelhurst"], ["Bill Davshaw"], ["Andrew Yorford"]],
+      "relevant_message_ids": [
+        "22fb6ffb-940f-578a-89d1-12352e8a62f2",
+        "208799fb-20e1-56a5-abca-bb525dab1541",
+        "6396699c-5097-5f7a-b3f7-c14c6027a272",
+        "c75b8177-41b4-54d8-ae61-0cf91ee4b77d",
+        "597860a2-913c-5732-be8f-39e7b067b0a7",
+        "76761db7-4781-55fd-823e-be1d9f5468f2",
+        "9c7c208c-b620-50ab-a8f9-eeb4de35da54",
+        "60437363-1419-5eb0-b3f9-218442b47556",
+        "ef7de010-543a-5c53-b7d6-fac6fb65e61b",
+        "4dd2f1b4-b702-5078-8e08-f75133fc863a",
+        "d00bc6c3-4252-5258-b1c0-53ea8c823976",
+        "f7dd2fba-7c39-51a0-ba21-c4be47ffb4e2",
+        "a49a2813-d0cd-5eed-9bf0-a6a8a8f6e983",
+        "a3ab1e45-45f2-5b6d-a090-db871d5c1262",
+        "8aba1c7b-1ea5-5c73-8e5b-cc9b8029bda1",
+        "07294bca-b6f7-5c76-910e-51228970a503",
+        "2ffd555b-5452-5ef8-aa5c-eb3aa3744530",
+        "42daeadf-1835-5432-aed3-b6e0926f09fa",
+        "e2856455-fe6a-5b28-97e7-ee8a8c7eff84",
+        "ac1dcc2e-3449-5e9f-8563-72e8e151bc08"
+      ],
+      "findings": [
+        {
+          "finding_id": "q8-red-rock-in-service",
+          "kind": "fact",
+          "description": "Red Rock: Stations 1/2 in service June 15, 2002 and Station 3 July 1, 2002 (Lorraine Wilworth reporting the delayed schedule).",
+          "required": [["june 15, 2002"], ["july 1, 2002"]],
+          "source_message_ids": ["22fb6ffb-940f-578a-89d1-12352e8a62f2"]
+        },
+        {
+          "finding_id": "q8-ferc-one-year",
+          "kind": "fact",
+          "description": "Red Rock: CP01-115 order (7/16/2001) requires all facilities in service within one year of a final order.",
+          "required": [["within one year"]],
+          "source_message_ids": ["208799fb-20e1-56a5-abca-bb525dab1541"]
+        },
+        {
+          "finding_id": "q8-contract-amendments",
+          "kind": "fact",
+          "description": "Red Rock contract amendments requested by 'this Friday' (Michelle Kelhurst asking Martha Aldner).",
+          "required": [["this friday"], ["kelhurst"]],
+          "source_message_ids": ["76761db7-4781-55fd-823e-be1d9f5468f2"]
+        },
+        {
+          "finding_id": "q8-richardson-due",
+          "kind": "fact",
+          "description": "Richardson Products invoice due December 26 (Paul Corland reporting; collection follow-up by Corland, TK, Lombury, Zelby).",
+          "required": [["december 26"]],
+          "source_message_ids": ["9c7c208c-b620-50ab-a8f9-eeb4de35da54"]
+        },
+        {
+          "finding_id": "q8-msn-service",
+          "kind": "fact",
+          "description": "MSN: lawsuit filed at 11:06 a.m.; formal service hoped for by the end of the day (Andrew Yorford).",
+          "required": [["end of the day"], ["yorford"]],
+          "source_message_ids": ["d00bc6c3-4252-5258-b1c0-53ea8c823976"]
+        },
+        {
+          "finding_id": "q8-cpuc-filing",
+          "kind": "fact",
+          "description": "USGT/CPUC: response to be filed Wednesday; comments by noon tomorrow (Bill Davshaw).",
+          "required": [["wednesday"], ["noon tomorrow"]],
+          "source_message_ids": ["f7dd2fba-7c39-51a0-ba21-c4be47ffb4e2"]
+        },
+        {
+          "finding_id": "q8-data-request-comments",
+          "kind": "fact",
+          "description": "USGT FERC data request: comments by noon on Monday, December 10 (Bill Davshaw).",
+          "required": [["december 10"]],
+          "source_message_ids": ["a3ab1e45-45f2-5b6d-a090-db871d5c1262"]
+        },
+        {
+          "finding_id": "q8-schedule-update",
+          "kind": "fact",
+          "description": "USGT FERC data request: Schedule C of volumes and rates to be updated next week prior to filing.",
+          "required": [["next week"]],
+          "source_message_ids": ["a3ab1e45-45f2-5b6d-a090-db871d5c1262"]
+        },
+        {
+          "finding_id": "q8-kevin-effective",
+          "kind": "fact",
+          "description": "Kevin Davby's election as VP effective November 12, 2001 (William Verdock).",
+          "required": [["november 12, 2001"]],
+          "source_message_ids": ["07294bca-b6f7-5c76-910e-51228970a503"]
+        },
+        {
+          "finding_id": "q8-kevin-posting",
+          "kind": "fact",
+          "description": "Org charts and job descriptions to be posted; 'a few days to post' before 11/12 (Frazier Graystead / Miranda Gilmore).",
+          "required": [["few days to post"]],
+          "source_message_ids": ["2ffd555b-5452-5ef8-aa5c-eb3aa3744530"]
+        },
+        {
+          "finding_id": "q8-colorado-confirmed",
+          "kind": "fact",
+          "description": "Colorado payment under protest amount confirmed 2/06/2002 (Dan Kelbrook); approval requested by James Nasham.",
+          "required": [["2/06/2002"]],
+          "source_message_ids": ["4dd2f1b4-b702-5078-8e08-f75133fc863a"]
+        },
+        {
+          "finding_id": "q8-relative-dates-gap",
+          "kind": "gap",
+          "description": "Several deadlines are relative ('this Friday', 'Wednesday', 'noon tomorrow', 'end of the day') and the messages carry no Date headers, so they cannot be placed on a calendar.",
+          "required": [["this friday", "wednesday", "noon tomorrow", "end of the day"]],
+          "source_message_ids": ["76761db7-4781-55fd-823e-be1d9f5468f2", "f7dd2fba-7c39-51a0-ba21-c4be47ffb4e2"]
+        },
+        {
+          "finding_id": "q8-termination-dates-gap",
+          "kind": "gap",
+          "description": "Termination effective dates exist only in an attached spreadsheet that is not in the corpus.",
+          "required": [["spreadsheet"]],
+          "source_message_ids": ["e2856455-fe6a-5b28-97e7-ee8a8c7eff84"]
+        }
+      ],
+      "reference_answer": "Within the matters covered by this question set: (1) Red Rock: Stations 1/2 in service June 15, 2002 and Station 3 July 1, 2002 (reported by Lorraine Wilworth); the CP01-115 order of 7/16/2001 requires in-service within one year of a final order (K. Allen's comments); contract receipt-point amendments requested by 'this Friday' (Michelle Kelhurst to Martha Aldner). (2) Richardson Products: invoice due December 26 (year not stated); collection followed up by Paul Corland, TK, Steve Lombury and Rick Zelby. (3) Colorado tax: payment amount confirmed 2/06/2002 by Dan Kelbrook; James Nasham requested approval to pay $356,736.95 under protest. (4) MSN: suit filed at 11:06 a.m.; service hoped for by end of day (Andrew Yorford). (5) USGT/CPUC: response to be filed Wednesday, comments by noon tomorrow (Bill Davshaw). (6) USGT FERC data request: comments by noon Monday, December 10, with Schedule C updated next week before filing (Bill Davshaw). (7) Kevin Davby: VP election effective November 12, 2001 (William Verdock); org charts and job descriptions to be posted within a few days (Frazier Graystead, Miranda Gilmore). (8) Terminated deals: effective dates exist only in the missing spreadsheet. Relative deadlines cannot be placed on a calendar because the emails are undated."
+    },
+    {
+      "question_id": "q9",
+      "expected_entities": [["Kevin Davby"], ["Rod Malhurst"], ["NNG"], ["TW"], ["ETS"]],
+      "relevant_message_ids": [
+        "42daeadf-1835-5432-aed3-b6e0926f09fa",
+        "e8d0b5af-2d86-5e6c-978c-e7db61f3e315",
+        "80ddc717-63de-5737-a974-ee9dc57605ad",
+        "2ffd555b-5452-5ef8-aa5c-eb3aa3744530",
+        "07294bca-b6f7-5c76-910e-51228970a503"
+      ],
+      "findings": [
+        {
+          "finding_id": "q9-title",
+          "kind": "fact",
+          "description": "In NNG and TW his title was to be 'Vice President, Commercial and Financial Transactions Support'.",
+          "required": [["vice president, commercial and financial transactions support"]],
+          "source_message_ids": ["42daeadf-1835-5432-aed3-b6e0926f09fa"]
+        },
+        {
+          "finding_id": "q9-for-now",
+          "kind": "fact",
+          "description": "The title was qualified as '(for now)'.",
+          "required": [["for now"]],
+          "source_message_ids": ["42daeadf-1835-5432-aed3-b6e0926f09fa"]
+        },
+        {
+          "finding_id": "q9-elected",
+          "kind": "fact",
+          "description": "He was elected VP of ETS, TW and NNG.",
+          "required": [["elected vp"], ["ets"]],
+          "source_message_ids": ["07294bca-b6f7-5c76-910e-51228970a503"]
+        },
+        {
+          "finding_id": "q9-effective",
+          "kind": "fact",
+          "description": "Effective November 12, 2001.",
+          "required": [["november 12, 2001"]],
+          "source_message_ids": ["07294bca-b6f7-5c76-910e-51228970a503"]
+        },
+        {
+          "finding_id": "q9-reports-to",
+          "kind": "fact",
+          "description": "He would report directly to Rod Malhurst.",
+          "required": [["reporting directly to me", "reporting to rod"]],
+          "source_message_ids": ["42daeadf-1835-5432-aed3-b6e0926f09fa", "e8d0b5af-2d86-5e6c-978c-e7db61f3e315"]
+        },
+        {
+          "finding_id": "q9-simply-vp",
+          "kind": "conflict",
+          "description": "William Verdock said Kevin is 'simply VP of these companies', while Rod Malhurst's later reply gives the specific title.",
+          "required": [["simply vp"]],
+          "source_message_ids": ["80ddc717-63de-5737-a974-ee9dc57605ad", "42daeadf-1835-5432-aed3-b6e0926f09fa"]
+        },
+        {
+          "finding_id": "q9-job-description-gap",
+          "kind": "gap",
+          "description": "His job description was requested but never provided in the corpus.",
+          "required": [["job description"]],
+          "source_message_ids": ["80ddc717-63de-5737-a974-ee9dc57605ad", "2ffd555b-5452-5ef8-aa5c-eb3aa3744530"]
+        }
+      ],
+      "reference_answer": "Kevin A. Davby was elected VP of ETS, TW and NNG effective November 12, 2001 (William Verdock, for posting under the Marketing Affiliate Rule). William Verdock first described him as 'simply VP of these companies'; Rod Malhurst's later reply specified that he would report directly to Malhurst and that in NNG and TW his title '(for now)' should be 'Vice President, Commercial and Financial Transactions Support'. The job description was requested (by Verdock and by Frazier Graystead for the TW and NNG postings) but is never provided in the corpus, so it cannot be stated."
+    },
+    {
+      "question_id": "q10",
+      "expected_entities": [["John Davlin"], ["Corvane"]],
+      "relevant_message_ids": [
+        "e2856455-fe6a-5b28-97e7-ee8a8c7eff84",
+        "30e7d535-cee0-5eb9-bde8-6d593ae14e4a"
+      ],
+      "findings": [
+        {
+          "finding_id": "q10-list-exists",
+          "kind": "fact",
+          "description": "John Davlin circulated the most current list of counterparties who had terminated some or all deals with Corvane, with the dates the terminations took effect.",
+          "required": [["terminated some or all deals"]],
+          "source_message_ids": ["e2856455-fe6a-5b28-97e7-ee8a8c7eff84"]
+        },
+        {
+          "finding_id": "q10-bnp-receivables",
+          "kind": "fact",
+          "description": "The only termination stated in a message body: a BNP Paribas-related 'receivables deal has been terminated' (no counterparty termination date given).",
+          "required": [["receivables deal has been terminated"]],
+          "source_message_ids": ["30e7d535-cee0-5eb9-bde8-6d593ae14e4a"]
+        },
+        {
+          "finding_id": "q10-attachment-gap",
+          "kind": "gap",
+          "description": "The counterparties, deals and effective dates are only in an attached spreadsheet that is not in the corpus.",
+          "required": [["spreadsheet"]],
+          "source_message_ids": ["e2856455-fe6a-5b28-97e7-ee8a8c7eff84"]
+        }
+      ],
+      "reference_answer": "The corpus cannot answer this question. John Davlin's email says the attached spreadsheet is the most current list of counterparties who have terminated some or all deals with Corvane and the dates the terminations took effect, but the spreadsheet is not in the corpus, so no counterparty, deal or effective date can be named. The only termination stated in a message body is a note in the BNP Paribas master netting thread that 'the receivables deal has been terminated', which gives no counterparty termination date and is not evidence for the list."
+    }
+  ]
+}
